@@ -215,6 +215,32 @@ Archivo: `internal/index/taxonomy.go`, tests.
   `dominio "X"` / `subdominio "X"` / `concepto "X"`); `Empty()` true si no hay conceptos.
 - Tests: 3 niveles OK; 4 niveles; ausente; esqueleto de `init` (sin diagnósticos, `Empty()`).
 
+**Resultado (2026-11-30):** implementado y verificado. `internal/index/taxonomy.go` +
+`taxonomy_test.go`; taxonomía parcial con todos los D012 deterministas, `<id>` completo,
+D011-A en `dicc.toml`. Dependencia `BurntSushi/toml v1.4.0` reincorporada como directa.
+Gate: `gofmt -l`, `go build`, `go vet` y `go test -count=1` limpios.
+
+### Fase 4.1 — corrección post-contratest
+
+**Bug A1:** los nombres de tabla (dominio/subdominio/concepto) y `archivo` no aplicaban el máximo
+de 64 caracteres de §3.1/§4.1 (`validSegment` no controla longitud; solo `validateKeyID` lo hacía).
+
+- Fix: `validTaxonomySegment(s) = validSegment(s) && utf8.RuneCountInString(s) <= maxSegmento`,
+  usada en `validTableName` y en la validación de `archivo`. No se toca `validSegment` para no
+  romper el orden D001→D003→D002 del parser.
+- Regresiones en `taxonomy_test.go`: dominio/subdominio/concepto de 65 → un D012 y subárbol
+  omitido; `archivo` de 65 → D012 y `Archivo=""`; controles de 64 sin diagnóstico.
+
+**Ambigüedades decididas (se mantienen y documentan):** `desc="   "` no es vacía (no D108);
+nombres de campo prohibidos exactos (`DESC` válido; los reservados Windows sí son
+case-insensitive); un cuarto nivel implícito deja al concepto padre sin desc (D012 + D108); root
+inexistente o symlink roto → D011-A (la CLI validará el root); `Contains` con menos de 3
+segmentos usa nombre vacío (defensivo); el orden D108/D109 es determinista y `SortDiagnostics`
+lo resuelve por código; las cascadas D012+D108/D109 son consecuencia de la taxonomía parcial.
+
+**Resultado (2026-11-30):** bug corregido; `TestTaxContratest` completo verde en
+`/tmp/dicc-contratest-f4` (22 tests / 92 entradas); gate del repo limpio.
+
 ## Paso 5 — Agregado
 
 Archivo: `internal/index/aggregate.go`, tests.
