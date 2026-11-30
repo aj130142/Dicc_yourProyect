@@ -1,0 +1,354 @@
+# Plan de implementación `dicc` v5 — pasos 1 a 14
+
+Documento de trabajo que acompaña a `Plan de desarrollo de dicc.md`. Contiene el desglose
+ejecutable de los 14 pasos, las decisiones tomadas, las interpretaciones fijadas para los puntos
+grises de la spec y los riesgos.
+
+## Contexto y estado inicial
+
+- Directorio `/home/josue/Documents/Programacion/dicc` vacío salvo el plan v5.
+- Go 1.27.4 disponible (`/usr/local/go/bin/go`), proxy `proxy.golang.org` accesible (BurntSushi no está en caché local).
+- No es repositorio git. No se inicializa ni se hacen commits salvo pedido explícito.
+- Dependencia externa única permitida: `github.com/BurntSushi/toml`.
+
+## Decisiones acordadas con el usuario
+
+1. **Librería TOML:** `github.com/BurntSushi/toml`.
+2. **Modo de trabajo:** corrida continua 1→14 con gates; solo se frena si un gate falla.
+3. **`keys --tree --json`:** error de uso, exit 2 (la spec no define esa combinación).
+
+## Interpretaciones fijadas (puntos grises de la spec)
+
+Estas son las lecturas que la implementación adoptará; son consistentes con el espíritu de la spec.
+
+- **KeyID inválido en `var`:** se valida con §3.1 y emite el primer diagnóstico aplicable
+  (D001 → D003 → D002); la var se descarta. El mensaje cita el ID referenciado.
+- **Aviso "el código tiene diagnósticos"** (`aviso: el código tiene diagnósticos; corré dicc check`)
+  aplica a `ls`, `find`, `get`, `path` y `keys`. `status` no lo imprime: hace `Check` y reporta
+  su propio resultado.
+- **`CachePresent`:** `false` si `.dicc-cache/model.json` existe pero es ilegible/corrupto.
+- **Longitudes "en caracteres":** se miden en runas (`utf8.RuneCountInString`), igual que
+  las longitudes de `desc`.
+- **Determinismo:** iteración ordenada en todas partes (archivos, keys, deps, conceptos, vars,
+  assets). `sort.Strings` sobre rutas con `/`.
+- **D017:** se reporta en el origen de la var (línea del símbolo asociado; si no hay, línea de
+  la directiva).
+- **D110 en el arnés de errores:** la carpeta se agrega recién en el paso 10 (cache.go), no en
+  el paso 8. En el paso 8 el arnés lee 29 carpetas + D111/D112 construidos por código.
+- **`Project`:** omite en silencio las keys fuera de taxonomía (ya hay D013/D011-B y `index`
+  no escribe). Si taxonomía ausente o vacía, devuelve mapa vacío.
+- **`init`:** sin escaneo, sin crear `dicc/` ni `.dicc-cache/`; idempotente; no existe `--force`.
+- **Consultas:** crean/refrescan `.dicc-cache/` si pueden; cualquier fallo de escritura es
+  silencioso.
+- **Cache:** no guarda nada que dependa del disco (por eso `Asset.Exists` no existe y D010 se
+  evalúa siempre en `Validate`). Los diagnósticos del parser viajan dentro de `FileModel`.
+- **Exclusión de escaneo:** `.dicc-cache/` queda excluido por empezar con `.`; `dicc` se
+  excluye solo si es hijo directo de la raíz.
+- **`--root`:** se valida en todos los comandos (debe existir y ser directorio) → exit 2 si no.
+
+## Puertas (gates)
+
+Al cierre de cada paso: `go build ./... && go vet ./... && go test ./...`.
+No se avanza al paso N+1 con tests rojos.
+
+---
+
+## Paso 0 — Setup
+
+- `mkdir -p internal/index internal/cli cmd/dicc testdata`.
+- `go mod init dicc`; fijar `go 1.22` en `go.mod` (la toolchain es 1.27).
+- Agregar `github.com/BurntSushi/toml`.
+- Gate: `go build ./...`.
+
+## Paso 1 — Modelo y diagnósticos
+
+Archivos: `internal/index/model.go`, `internal/index/diagnostics.go`, tests.
+
+- Tipos exactos de §2.1: `Origin{File, Symbol, Line}`, `Key{ID, Desc, Estado, Fase, Notas,
+  Deps, Assets, Origin}`, `Var{KeyID, Name, Desc, Origin}`, `Asset{Path, KeyID, Embedded,
+  Origin}`, `FileModel{Path, Hash, MTime, Size, Directives, Keys, Vars, Assets, Diagnostics}`,
+  `ProjectModel{Files map[string]*FileModel, Keys map[string]*Key, Vars, Assets}`,
+  `EstadosValidos = {pendiente, en_progreso, hecho, deprecado}`.
+- §5.1: `Severity` (Error < Warning), `Diagnostic{Code, Severity, File, Line, Message, Fix}`
+  con `Fix` siempre vacío, `HasErrors`, `SortDiagnostics`, `Hint`.
+- `SortDiagnostics`: errores primero; dentro de cada grupo por `Code`, `File`, `Line`,
+  `Message` (orden de bytes).
+- `Hint` D011-A con los 5 pasos exactos; D011-B con una línea.
+- Tests: orden estable del sort, `HasErrors`, textos de `Hint`, severidad.
+
+## Paso 2 — Escaneo
+
+Archivo: `internal/index/scan.go`, test `TestScanExclusiones`.
+
+- `func ScanFiles(root string) ([]string, error)`.
+- `filepath.WalkDir` (no sigue symlinks). Reglas evaluadas sobre componentes relativos a la
+  raíz:
+  - incluir `*.go` salvo `*_test.go`;
+  - omitir directorios cuyo nombre empiece por `.` o `_`, y los llamados `vendor`, `testdata`,
+    `node_modules`;
+  - omitir `dicc` solo si está directamente en la raíz;
+  - no seguir enlaces simbólicos (ni archivos ni directorios);
+  - raíz inexistente o que no es directorio → error.
+- Devolver rutas relativas con `/`, ordenadas con `sort.Strings`.
+- Test con árbol temporal: symlink a archivo y a directorio, `.oculto/`, `_priv/`, `vendor/`,
+  `testdata/`, `node_modules/`, `dicc/` en la raíz vs `sub/dicc/`, `foo_test.go`, `sub/foo.go`.
+
+## Paso 3 — Parser
+
+Archivo: `internal/index/parser.go`, tests de asociación y de diagnósticos de etapa 3.
+
+- `func ParseFile(absPath, relPath string) (*FileModel, error)`; `error` solo para fallo de
+  lectura. Todo lo demás son diagnósticos en `FileModel.Diagnostics`.
+- Leer bytes, `os.Stat`, SHA-256 hex (`Hash`), `MTime` UnixNano, `Size`.
+- `parser.ParseComments`; error de sintaxis → D018, 0 keys, 0 vars, `Directives=0`.
+- Directivas: prefijo exacto `//dicc:`; nombre hasta el primer espacio; resto recortado.
+  `/* */` nunca es directiva. Nombre desconocido → D004.
+- Gramática §3.1: `^[A-Za-z][A-Za-z0-9_-]*$`, segmento ≤64, ≥4 segmentos, sin nombres
+  reservados Windows. Orden D001 → D003 → D002; la key se descarta con las directivas de su
+  grupo y solo se reporta el diagnóstico del ID.
+- Asociación §3.3:
+  - grupo = `*ast.CommentGroup` con ≥1 línea de directiva;
+  - declaración asociada = elemento que empieza en la línea inmediatamente posterior al fin
+    del grupo (FuncDecl, GenDecl de una spec, spec dentro de GenDecl con paréntesis, campo de
+    struct, método de interface);
+  - `Symbol`: `Nombre` para funciones, `Receptor.Nombre` para métodos, `Nombre` para
+    tipos/const/var, `Tipo.Campo` para campos;
+  - sin declaración asociada y con `key`/`var` → D006;
+  - key vigente de un `var` sin KeyID: key del mismo grupo; si no, la key cuya declaración
+    asociada contiene al grupo (la más interna, vía índice de rangos AST).
+- Semántica de directivas: D005 (salvo `desc` vacía), D008 (sin `desc`), D101 (`desc` vacía),
+  D102 (<10 runas), D107 (estado inválido, se conserva el valor), D014 (bloque sin `key`),
+  D015 (no repetible repetida; se conserva la primera).
+- `var`: separación por espacios; primer token con `.` → KeyID explícito (padre aunque no haya
+  key vigente; sintaxis §3.1); luego nombre (falta → D005) y desc (puede ser vacía).
+- Assets §3.4: ruta relativa al directorio del `.go`, `path.Clean`, guardada respecto a la raíz.
+  `Embedded` si en el mismo archivo hay `//go:embed` cuyo patrón (sin comillas ni `all:`) es
+  igual, matchea con `path.Match`, o es directorio contenedor. Sin embed → D105. El parser no
+  toca el disco para assets.
+- `Directives` cuenta todas las líneas de directiva halladas en los comentarios del AST.
+- Origen: `Origin.Line` = línea del símbolo; si no hay símbolo (D006), línea de la directiva.
+  Los diagnósticos del parser van en la línea de la directiva (D105 también).
+
+## Paso 4 — Taxonomía
+
+Archivo: `internal/index/taxonomy.go`, tests.
+
+- `LoadTaxonomy(root) (*Taxonomy, []Diagnostic, error)`: lee `dicc.toml` con decode genérico
+  BurntSushi para detectar campos desconocidos.
+- Estructura `[CLI]` / `[CLI.menu]` / `[CLI.menu.hubBattle]`: dominio → subdominio → concepto;
+  4.º nivel → D012.
+- Campos: dominio/subdominio solo `desc`; concepto `desc`, `archivo`, `max_fichas`,
+  `max_lineas`. Campo desconocido, tipo equivocado, `max_*` no entero positivo, escalar en la
+  raíz → D012.
+- Nombres de tabla cumplen la regla de segmento y no pueden ser `desc`, `archivo`,
+  `max_fichas`, `max_lineas`; `archivo` cumple la regla de segmento. Si no → D012.
+- Concepto sin `desc` o vacía → D108; `archivo` == nombre del concepto → D109.
+- Ausente → `Taxonomy{Missing:true}` + D011-A. Todos los diagnósticos con `File="dicc.toml"`.
+- API: `Contains(keyID) (bool, detalle)` mirando los 3 primeros segmentos (detalle
+  `dominio "X"` / `subdominio "X"` / `concepto "X"`); `Empty()` true si no hay conceptos.
+- Tests: 3 niveles OK; 4 niveles; ausente; esqueleto de `init` (sin diagnósticos, `Empty()`).
+
+## Paso 5 — Agregado
+
+Archivo: `internal/index/aggregate.go`, tests.
+
+- `Aggregate(files map[string]*FileModel) (*ProjectModel, []Diagnostic)`, sin taxonomía.
+- Recorrer archivos ordenados por ruta; keys por línea.
+- D007: gana la primera `(File,Line)`; las demás se reportan citando la ganadora y se
+  descartan junto con sus vars, assets y deps.
+- D009: cada dep que no es key del modelo.
+- D017: cada var con KeyID inexistente; la var se descarta.
+- D106: ciclos en el grafo de deps (incluido autociclo) con componentes fuertemente conexas;
+  un único ciclo por componente no trivial, hallado con DFS visitando IDs en orden alfabético,
+  rotado para empezar por el menor ID, reportado en el origen de ese primer ID.
+- Aplanar `Vars` y `Assets` ordenados por `(File, Line)`.
+- Tests: cita de la ganadora sea cual sea el orden; D009; D017; D106 simple y con autociclo;
+  orden de aplanado.
+
+## Paso 6 — Validación
+
+Archivo: `internal/index/validate.go`, tests.
+
+- `Validate(p, t, root) []Diagnostic`.
+- D010: por cada asset, si es absoluta, escapa de la raíz (`../`) o `os.Stat` falla.
+- Si `t.Missing`: termina (ya se emitió D011-A).
+- Si `t.Empty()` y hay ≥1 key: un solo D011-B con `N` = cantidad de keys; no D013.
+- Si no: por cada key en orden alfabético, si `Contains` falla → D013.
+- D104: por cada concepto declarado sin keys en el modelo.
+- Tests: `TestCheckSinDiccToml` (un D011-A, ningún D013), `TestCheckDiccTomlVacioConClaves`
+  (un solo D011-B, ningún D013), D010 (absoluta, `../`, inexistente), D013, D104.
+
+## Paso 7 — Proyección
+
+Archivo: `internal/index/project.go`, tests.
+
+- `Project(p, t) (map[string]string, []Diagnostic)`: clave = ruta relativa a la raíz
+  (`dicc/<dom>/<sub>/<base>.md`), valor = contenido. Mapa vacío si `t.Missing` o `t.Empty()`.
+- Base = `Concepto.Archivo` si está declarado; si no, el nombre del concepto.
+- Partición §7.2: umbrales 50 fichas / 800 líneas o `max_fichas` / `max_lineas`; se supera si
+  alguno se excede estrictamente. Si se supera y todas las keys tienen ≥5 segmentos: un
+  `dicc/<dom>/<sub>/<base>/<seg4>.md` por valor del 4.º segmento, sin `<base>.md`. Si alguna
+  tiene exactamente 4 segmentos: D111 y archivo único. Una sola pasada.
+- Render §7.3 exacto: título = desc del concepto (si vacía, `<dom>.<sub>.<con>`); en archivos
+  partidos se agrega `  — <seg4> `. Líneas opcionales (`Estado`, `Fase`, `Notas`,
+  `Dependencias`, `Assets`) omitidas si no hay valor; párrafo de desc omitido si vacío;
+  `Origen` siempre (sin `  → <símbolo> ` si no hay símbolo). `Variables` omitida si no hay vars.
+  Escape de `|` en celdas de tabla con `\`. Keys en orden alfabético; vars por `(File, Line)`.
+  UTF-8, `\n`, sin BOM; cada ficha termina con línea en blanco, `---`, línea en blanco; archivo
+  termina en un único `\n`.
+- Colisiones: dos rutas iguales o iguales sin distinguir mayúsculas → D016; ruta >200
+  caracteres → D112.
+- `FindOrphans(root, generated)`: recorre `dicc/` (si no existe, nada) y reporta D103 por cada
+  `.md` cuya ruta no esté en `generated`. Solo lectura.
+- Tests: golden render; 51 fichas partidas (por código); 51 con una de 4 → D111; D016; D112;
+  D103; dos corridas idénticas.
+
+## Paso 8 — Pipeline + arnés de errores
+
+Archivo: `internal/index/pipeline.go`, `testdata/errores/`.
+
+- `Options{NoCache bool}`. `Load` ejecuta etapas 1–4 (hooks de cache no-op hasta el paso 10);
+  `Check` ejecuta 1–8, ordena con `SortDiagnostics` y devuelve resultado con `Project`,
+  `Taxonomy` y `Generated` para la CLI.
+- Arnés: una carpeta por caso, `D001…D018` (D011 en `D011-ausente` y `D011-vacio`) y
+  `D101…D112`; `expected.txt` con las líneas exactas de `Check(root, Options{NoCache:true})`,
+  sin pistas ni resumen. Cada fixture dispara solo su diagnóstico. Excepciones: D111 y D112
+  construidos por código; D103 con `dicc/huerfano.md`; D110 se agrega en el paso 10 con
+  `.dicc-cache/model.json` corrupto y cache habilitado. Todo fixture se copia a `t.TempDir()`.
+- Gate: los 29 fixtures del paso 8 + D111/D112 dan expected exacto.
+
+## Paso 9 — CLI base + golden
+
+Archivos: `internal/cli/cli.go`, `init.go`, `check.go`, `index.go`; `testdata/ok/` y
+`testdata/ok/expected/`.
+
+- `Run(args []string, stdout, stderr io.Writer) int`. Parser propio de flags: antes o después de
+  posicionales; `--root <dir>` y `--root=<dir>`; flags desconocidos, incompatibles o cantidad
+  errónea de posicionales → uso en stderr + exit 2.
+- `init`: esqueleto exacto de §9.3; crea si falta (`dicc.toml creado en <ruta>`); si existe no
+  lo toca (`dicc.toml ya existe en <ruta>, no se modificó`); exit 0; `--root` inválido → 2.
+- `check`: ejecuta `Check`, imprime diagnósticos con pistas y resumen `<e> errores,
+  <w> warnings`; exit 1 si hay errores.
+- `index`: idem; sin errores escribe §7.6 (MkdirAll 0755; no tocar si el contenido es idéntico;
+  si no, temp en el mismo directorio + rename, 0644; nunca borrar) e imprime
+  `dicc/: <w> escritos, <u> sin cambios`; con errores no escribe y sale 1.
+- Formato de impresión §5.4: `<archivo>[:<línea>]: <severidad> <código>: <mensaje>`; se omite
+  `:<línea>` si Line=0 y el prefijo de archivo si File está vacío; pistas indentadas dos
+  espacios debajo.
+- `testdata/ok/`: `go.mod`, `dicc.toml` (2 dominios, 3 subdominios, 4 conceptos), ~15 keys con
+  todas las directivas (asset con `//go:embed`, método con receptor, `const (` agrupado, campo
+  de struct, directivas apiladas). Golden `expected/` = árbol generado.
+- Tests de integración: `init` crea y no modifica; `check` tras `init` sin código → 0;
+  golden de `index`; `TestIndexNoBorra`; `TestIndexIdempotente`.
+
+## Paso 10 — Cache
+
+Archivo: `internal/index/cache.go`, `testdata/cache/` y fixture D110.
+
+- Un único `.dicc-cache/model.json`: `{"parser_version":1,"saved_at":<unixnano>,"files":{...}}`;
+  `FileModel` incluye `Diagnostics`. Escritura atómica.
+- `LoadCache`: ausente → vacío sin diagnóstico; ilegible/JSON inválido → vacío + D110.
+- `Lookup(rel, fi, read)`: fresco si `Size`/`MTime` coinciden y `MTime < saved_at - 2s`; si no,
+  hash SHA-256; si coincide con `Hash` → fresco y se actualizan `MTime`/`Size`; si no, parsear.
+- `Put`, `Prune(present)`, `Save`; un fallo de `Save` nunca hace fallar el comando.
+- `parser_version` distinto → descartar todo sin diagnóstico.
+- `CachePresent` / `CacheFresh` calculados antes de refrescar (§8.5).
+- `--no-cache` solo en `check` e `index`: no lee ni escribe el cache.
+- Tests §11.3: `TestCacheInvisible` (mismo hash de `dicc/` con/sin cache), invalida por
+  versión/archivos/contenido, mtime sin cambio de contenido, corrupto (D110), conserva D005,
+  D010 con cache y `.go` sin cambios.
+- Se agrega la carpeta `D110` al arnés de errores.
+
+## Paso 11 — Consultas (parte 1)
+
+Archivos: `query.go`, `ls.go`, `find.go`, `get.go`, `path.go`, `testdata/query/`.
+
+- Operan sobre `Load` (etapas 1–4): no requieren `dicc.toml` ni validan taxonomía. Muestran
+  keys con ID válido; las descartadas por D001–D003 no aparecen y de las duplicadas solo la
+  ganadora.
+- Si `Load` produce algún error: una sola línea en stderr
+  `aviso: el código tiene diagnósticos; corré dicc check`. Solo escriben `.dicc-cache/`.
+- `ls`: `<ID>\t<file>:<line>\t"<desc>"\t<estado>`; TOON o JSON.
+- `find <texto>`: substring case-insensitive en ID y Desc; sin coincidencias → salida vacía,
+  exit 0; texto vacío → exit 2.
+- `get <key>`: ficha completa; inexistente → exit 1 + stderr `key "<key>" no encontrada`.
+- `path <key>`: `<file>:<line>`; inexistente → exit 1.
+- Formatos §10: plain con escapes (`\`→`\\`, `"`→`\"`, tab→`\t`); JSON `MarshalIndent` 2
+  espacios + `\n` final, `estado` omitido si vacío, sin resultados `[]`; TOON solo `ls`/`find`
+  con cabecera `keys[N]{...}` y filas de 5 campos con escapado.
+- Tests: `TestLsPlain/JSON/TOON`, `TestToonCincoCampos`, `TestFindMatch/CaseInsensitive/
+  Empty`, `TestFlagsDespuesDePosicionales`, `TestGetPlain/JSON/Missing`, `TestPath`,
+  `TestQueryGeneratesCache`, `TestQueryReadOnly`.
+
+## Paso 12 — Consultas (parte 2)
+
+Archivos: `keys.go`, `status.go`, resto de `testdata/query/`.
+
+- `keys`: ID y origen sin `desc`; no lee `dicc.toml`; sin claves → exit 0, salida vacía y
+  stderr `no se encontraron claves //dicc:key`. `--tree` imprime árbol de prefijos (2 espacios
+  por nivel, hermanos alfabéticos; el nodo que es key lleva `   <file>:<line> `).
+- `status`: solo lectura; ejecuta `Check` y compara `dicc/` contra `Project`; funciona sin
+  `dicc.toml`. Estados en orden de precedencia:
+  1 `SIN CONFIGURAR`, 2 `CÓDIGO SUELTO`, 3 `CON ERRORES`, 4 `TAXONOMÍA SOLA`,
+  5 `LISTO PARA INDEXAR`, 6 `DESACTUALIZADO`, 7 `OPERATIVO` (exits 1/1/1/1/0/0/0).
+  - "Directivas" = suma de `FileModel.Directives`.
+  - `.md` huérfanos no causan `DESACTUALIZADO` (cuentan como warning D103).
+  - `validacion` `n/a` (plain) / `null` (JSON) en estados 1–2.
+  - `--json` sin `omitempty` en ningún campo.
+  - Plain con `✅/❌`, porcentaje redondeado mitad hacia arriba (0% si no hay archivos),
+    `assets` = rutas distintas, `archivos_md` recursivo; línea `Sugerencia:` si no es
+    `OPERATIVO`.
+- Tests: los 7 estados y exits; `TestStatusCodigoSuelto` cubre precedencia sobre `CON ERRORES`;
+  `TestStatusJSON`; `TestStatusRootInvalido`; `TestKeysPlain/Tree/JSON/Empty/NoTaxonomy`.
+
+## Paso 13 — Entrypoint
+
+Archivo: `cmd/dicc/main.go`: solo `os.Exit(cli.Run(os.Args[1:], os.Stdout, os.Stderr))`.
+Smoke manual sobre un proyecto temporal (init → check → index → status → consultas).
+
+## Paso 14 — README
+
+`README.md` con todo lo exigido en §15: qué es y qué problema resuelve; instalación
+(`go install ./cmd/dicc`); flujo de arranque; formato de `dicc.toml` con ejemplo; gramática de
+la key y lista de directivas; diagnósticos D001–D018 y D101–D112 (D011 en dos variantes);
+comandos de consulta con ejemplos y formatos; sección "Instrucción para IA" (§10.5); nota sobre
+`.dicc-cache/` (transparente, borrable, va en `.gitignore`).
+
+## Verificación final global (checklist §13)
+
+- `go build ./...`, `go vet ./...`, `go test ./...`.
+- `init` en directorio vacío; segunda corrida no modifica.
+- `check` tras `init` sin código → 0; sin toml → un D011-A; tomllib vacío con claves → un
+  D011-B; nunca N D013.
+- `check` en `testdata/ok/` → 0.
+- 30 códigos (31 casos, D011 en dos variantes) con test.
+- Cache invisible, diagnósticos cacheados, mtime.
+- Consultas en todos los formatos; `keys`/`ls`/`status` sin toml; `status` distingue 7
+  estados; solo escriben `.dicc-cache/`.
+- Sin dependencias externas salvo el parser TOML; `index` nunca borra; sin timestamps;
+  README completo.
+
+---
+
+## Riesgos
+
+1. **Asociación AST con contención (paso 3):** la parte más delicada; requiere índice de rangos
+   de declaraciones y prueba explícita de directivas apiladas dentro de funciones. Mitigación:
+   tests de asociación tempranos antes de avanzar.
+2. **29 fixtures de error (paso 8):** mecánicos pero voluminosos; cada uno debe disparar solo
+   su diagnóstico y comparar `expected.txt` exacto. Mitigación: helper de arnés genérico.
+3. **Golden (pasos 7 y 9):** §7.3 queda congelado byte a byte; cualquier desvío rompe el
+   golden. Mitigación: generar el golden desde la implementación y revisarlo contra la spec.
+4. **Dependencia TOML:** requiere descarga del proxy (disponible, no cacheada). Mitigación:
+   `go mod download` en el setup.
+5. **Ambigüedades:** se resolvieron con las interpretaciones de arriba; si en ejecución
+   aparece una contradicción real con la spec, se frena y se consulta.
+6. **Cache e invariante byte a byte:** el cache debe incluir diagnósticos y excluir todo lo que
+   dependa del disco; `TestCacheInvisible` es la red de seguridad.
+
+## Fuera de alcance (restricciones §14)
+
+- Sin `init --scan`, `fix --auto`, `index --all`, `watch`, `server`, `web/`.
+- No leer markdown preexistente como fuente; no sanitizar segmentos; no borrar nada; sin
+  diff línea a línea; sin librerías de markdown; `Diagnostic.Fix` vacío; `check`/`index` no
+  auto-crean `dicc.toml`; cada código lo emite una sola etapa; parseo con `go/parser`.
