@@ -129,6 +129,73 @@ Archivo: `internal/index/parser.go`, tests de asociación y de diagnósticos de 
 - Origen: `Origin.Line` = línea del símbolo; si no hay símbolo (D006), línea de la directiva.
   Los diagnósticos del parser van en la línea de la directiva (D105 también).
 
+## Fase 3 — correcciones post-contratest (3.1–3.5)
+
+Resultado del contratest adversarial (`doc/test/dicc-contratest/CONTRATEST.md`): 4 bugs reales
+(2 medios, 2 bajos) y 7 ambigüedades. Esta fase corrige los 4 bugs, fija las decisiones sobre las
+ambigüedades y deja regresiones. Todo en `internal/index/parser.go` y tests nuevos.
+
+### 3.1 Embed (`//go:embed`, M1 + M2 + comillas)
+
+- Sustituir el escaneo manual por `ast.ParseDirective(text)`; aceptar solo `Tool=="go"` y
+  `Name=="embed"` (rechaza `//go:embedded`, `//go:embedx`).
+- Tokenizador `splitEmbedPatterns(d.Args)`: separa por espacios/tabs respetando `"..."` y
+  `` `...` ``, y quita `all:` antes de la comilla.
+- `matchEmbed`: si `pat == "."`, cubrir cualquier asset relativo que no sea absoluto ni empiece
+  por `../`.
+- Tests: prefijo falso → D105 y `Embedded=false`; `.` en raíz → sin D105; `.` con `../` → D105;
+  `"my file.txt"` y `all:"my dir"` → sin D105; control `//go:embed static` sigue cubriendo.
+
+### 3.2 Asociación AST (B1 + B2 + desempate de una línea)
+
+- `recvTypeName`: agregar `case *ast.ParenExpr` (receptor `(T)` → `T.M`).
+- Interface: registrar métodos solo si `len(m.Names) > 0` (los tipos embebidos no son métodos).
+- `associated`: desempate por **mayor span** (el más externo); si empatan, el `pos` menor.
+- Tests: receptor parentizado; interface embebida bajo key → D006 con `Symbol=""`; método de
+  interface → `Nombre`; `type S struct{ X int }` → `S`; `type I interface{ M() }` → `I`;
+  `const (A = 1)` → `A`.
+
+### 3.3 Vars y keys (var sin padre/símbolo y key sin argumento)
+
+- `processVar`: resolver el padre; emitir D006 si no hay declaración asociada; recién después, si
+  no hay padre emitir D014 y descartar. Resultado literal: D006 + D014 cuando ambas condiciones se
+  cumplen.
+- Key sin argumento: emitir D005 y seguir procesando el resto del grupo con `blk=nil` (la
+  `desc`/bloques dan D014; una var explícita se procesa).
+- Tests: var al EOF → D006 + D014 y 0 vars; var sobre un `return` dentro de función con key →
+  D006 y var conservada; key sin arg + desc → D005 + D014 y 0 keys; key sin arg + var explícita →
+  D005; `estado` vacío seguido de `estado hecho` → solo D005 y `Estado="hecho"`; key sobre
+  `var _ = 0` → `Symbol="_"` sin D006.
+
+### 3.4 Posiciones físicas (`//line`)
+
+- Reemplazar `fset.Position(pos).Line` por `fset.PositionFor(pos, false).Line` en todo el parser;
+  `File` siempre es la ruta relativa real.
+- D018: usar el `file` devuelto por `parser.ParseFile` y mapear `scanner.Error.Pos.Offset` con
+  `tf.PositionFor(tf.Pos(offset), false).Line`; fallback a la línea actual si no hay `file`/offset.
+- Test: con `//line foo.go:100`, key física 4 y desc "corta" física 5 → D102 en línea 5 y
+  `Key.Origin.Line=6`.
+
+### 3.5 Cierre de la fase
+
+- Incorporar las regresiones en `internal/index/parser_regression_test.go` (mínimo de los 4 bugs +
+  decisiones; opcionalmente importar la matriz completa del contrattest resolviendo helpers).
+- Actualizar este documento y el apartado de interpretaciones con: desempate externo, D006+D014,
+  D005+procesar, línea física, `Asset.Origin.Symbol` = símbolo del grupo, `_` como nombre válido.
+- Re-copiar a `/tmp/dicc-contratest`, actualizar las sondas que afirmaban el comportamiento viejo
+  (asociación de una línea, var al EOF, key sin argumento, `//line`) y verificar que los 4 tests de
+  bug pasan, que la matriz A–L sigue pasando y que el gate normal queda verde.
+
+Gate de la fase: `gofmt -l .` limpio, `go build ./... && go vet ./... && go test ./...` y
+contratest 35/35 en la copia actualizada.
+
+**Resultado (2026-11-30):** implementado y verificado. Los 4 bugs corregidos tienen regresión en
+`internal/index/parser_regression_test.go`; la matriz A–L y los 35 tests del contratest pasan en
+`/tmp/dicc-contratest` con el parser corregido; `gofmt -l`, `go build`, `go vet` y `go test`
+quedan limpios. Decisiones adicionales fijadas: desempate por declaración más externa, D006+D014,
+D005 + procesar grupo, líneas físicas con `//line`, `Asset.Origin.Symbol` = símbolo del grupo y `_`
+como nombre válido.
+
 ## Paso 4 — Taxonomía
 
 Archivo: `internal/index/taxonomy.go`, tests.
