@@ -297,6 +297,30 @@ Archivo: `internal/index/validate.go`, tests.
 - Tests: `TestCheckSinDiccToml` (un D011-A, ningún D013), `TestCheckDiccTomlVacioConClaves`
   (un solo D011-B, ningún D013), D010 (absoluta, `../`, inexistente), D013, D104.
 
+**Resultado (2026-11-30):** implementado y verificado. `internal/index/validate.go` +
+`validate_test.go`. D010 con escape `..`/`../`, absolutas y `Stat`; cortes por nil/Missing y por
+D011-B; D013 por ID con detalle de `Contains`; D104 con conjunto de conceptos usados y orden
+determinista. Gate: `gofmt -l`, `go build`, `go vet` y `go test -count=1` limpios.
+
+### Fase 6.1 — corrección post-contratest
+
+**Bug B1 (robustez):** `Validate` panica si `ProjectModel.Keys` contiene un `*Key` nil y la key
+está fuera de taxonomía (`k.Origin`). La spec no define ese caso, pero no debe romper el pipeline.
+
+- Fix: un `*Key` nil se ignora en todo: D013 lo saltea, D011-B cuenta solo keys no nil y D104 no
+  marca conceptos usados por entradas nil.
+- Regresiones en `validate_test.go`: solo-nil, nil no marca usado, mezcla con key válida, Empty con
+  nil + 1 válida (`N=1`) y Empty con solo nil (sin D011-B).
+
+**Ambigüedades decididas (se mantienen y documentan):** `Validate(p=nil)` devuelve nil; D010 con
+path vacío/`.`/escape interno `a/../../x`/symlink/permisos/backslashes (no se aplica `path.Clean`:
+el parser normaliza); D013 con keys <3 o exactamente 3 segmentos (Validate no valida gramática);
+D104 jerárquico vs lexicográfico y keys <3 ignoradas; orden D010 según `Assets`; D011-B en
+`dicc.toml:0`; IDs case-sensitive.
+
+**Resultado (2026-11-30):** bug B1 corregido; `TestValCT` completo verde en
+`/tmp/dicc-contratest-f6` (18 tests / 47 entradas); gate del repo limpio.
+
 ## Paso 7 — Proyección
 
 Archivo: `internal/index/project.go`, tests.
