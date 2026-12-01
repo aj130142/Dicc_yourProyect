@@ -258,6 +258,32 @@ Archivo: `internal/index/aggregate.go`, tests.
 - Tests: cita de la ganadora sea cual sea el orden; D009; D017; D106 simple y con autociclo;
   orden de aplanado.
 
+**Resultado (2026-11-30):** implementado y verificado. `internal/index/aggregate.go` +
+`aggregate_test.go`. Decisiones aplicadas: vars/assets se descartan por **archivo perdedor**;
+D009 **un diagnóstico por ítem**; D106 con DFS por SCC desde el menor ID, vecinos alfabéticos y
+primer back-edge rotado al menor del ciclo. Tests: D007 intra/inter archivo con cita y
+attachments, D009, D017, D106 simple/autociclo/tres nodos/dos componentes/varios ciclos
+determinista, flatten ordenado, diagnósticos del parser intactos y determinismo. Gate:
+`gofmt -l`, `go build`, `go vet` y `go test -count=1` limpios.
+
+### Fase 5.1 — corrección post-contratest
+
+**Bug B1 (robustez):** `Aggregate` panica si el mapa `files` contiene una entrada nil
+(`len(fm.Keys)`). La spec no define ese caso, pero no debe romper el pipeline.
+
+- Fix: `if fm == nil { continue }` en los dos recorridos (D007 y flatten). `ProjectModel.Files`
+  conserva la entrada nil; no se muta el mapa.
+- Regresiones: `TestAggregateNilFileModel` (nil solo) y `TestAggregateNilMezcladoConValido`.
+
+**Ambigüedades decididas (se mantienen y documentan):** `FileModel.Path` vs clave del mapa vs
+`Origin.File` (invariante real: `clave == Path`; mensajes usan `Origin.File`); D009 ordenado por ID
+(Check lo reordena); duplicados con misma `(File,Line)` y distinto/mismo ID; `Var` con KeyID vacío;
+vars/assets con `(File,Line)` y nombre/path repetidos; D106 con varios ciclos en una SCC (decision
+fija de primer back-edge rotado); IDs case-sensitive.
+
+**Resultado (2026-11-30):** bug B1 corregido; `TestAggCT` completo verde en
+`/tmp/dicc-contratest-f5` (25 tests / 60 entradas); gate del repo limpio.
+
 ## Paso 6 — Validación
 
 Archivo: `internal/index/validate.go`, tests.
