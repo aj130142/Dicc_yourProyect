@@ -1,0 +1,1 @@
+src/main.go:3: error D002: key "DOM.SUB.CORE" tiene 3 segmentos, mínimo 4

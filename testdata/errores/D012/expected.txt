@@ -1,0 +1,1 @@
+dicc.toml: error D012: dicc.toml inválido: campo desconocido "campo" en concepto "DOM.SUB.CORE"

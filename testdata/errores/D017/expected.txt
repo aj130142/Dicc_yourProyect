@@ -1,0 +1,1 @@
+src/main.go:4: error D017: var "v" referencia key inexistente "X.Y.Z.NOPE"

@@ -1,0 +1,1 @@
+src/main.go:4: warning D101: dicc:desc vacía en key "DOM.SUB.CORE.X"

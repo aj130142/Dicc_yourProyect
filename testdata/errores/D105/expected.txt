@@ -1,0 +1,1 @@
+src/main.go:5: warning D105: asset "src/logo.txt" sin //go:embed en src/main.go

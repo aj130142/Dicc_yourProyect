@@ -48,7 +48,8 @@ Estas son las lecturas que la implementación adoptará; son consistentes con el
 
 ## Puertas (gates)
 
-Al cierre de cada paso: `go build ./... && go vet ./... && go test ./...`.
+Al cierre de cada paso: `gofmt -l internal cmd` limpio, `go build ./... && go vet ./... && go test ./...`.
+(`testdata/` puede contener `.go` inválidos a propósito, por eso `gofmt` no barre el repo entero.)
 No se avanza al paso N+1 con tests rojos.
 
 ---
@@ -186,7 +187,7 @@ ambigüedades y deja regresiones. Todo en `internal/index/parser.go` y tests nue
   (asociación de una línea, var al EOF, key sin argumento, `//line`) y verificar que los 4 tests de
   bug pasan, que la matriz A–L sigue pasando y que el gate normal queda verde.
 
-Gate de la fase: `gofmt -l .` limpio, `go build ./... && go vet ./... && go test ./...` y
+Gate de la fase: `gofmt -l internal cmd` limpio, `go build ./... && go vet ./... && go test ./...` y
 contratest 35/35 en la copia actualizada.
 
 **Resultado (2026-11-30):** implementado y verificado. Los 4 bugs corregidos tienen regresión en
@@ -346,6 +347,31 @@ Archivo: `internal/index/project.go`, tests.
 - Tests: golden render; 51 fichas partidas (por código); 51 con una de 4 → D111; D016; D112;
   D103; dos corridas idénticas.
 
+**Resultado (2026-11-30):** implementado y verificado. `internal/index/project.go` +
+`project_test.go`. Decisiones fijadas: separador `\n\n---\n\n` y EOF `...\n\n---\n`; título
+partido `# <título>  — <seg4>` sin espacio final; D016 uno por ruta posterior citando la primera.
+Partición con umbrales strict `>`, D111 si alguna key <5 segmentos, una sola pasada. FindOrphans con
+D103 y best effort en errores de I/O. 14 tests verdes; gate `gofmt -l`, build, vet y test limpios.
+
+### Fase 7.1 — corrección post-contratest
+
+**Bug M1 (medio):** `colisiones` ordenaba `intentos` lexicográficamente antes de elegir la primera
+ruta por fold, por lo que el D016 citaba la ruta lexicográficamente menor y reportaba como
+colisionada a la primera generada. El mapa, en cambio, conserva el primer contenido generado.
+
+- Fix: `colisiones` recorre `intentos` en orden de generación (sin `sort.Strings`); la primera
+  ruta vista por fold es la referencia citada. El orden de generación ya es determinista.
+- Regresiones: `TestProjectD016PrimeraGenerada` (AAA `x` + BBB `X` → D016 en `X.md` citando
+  `x.md`, mapa conserva AAA en `x.md`) y assertions de ubicación/cita en el cluster `X,X,x`.
+- Ambigüedades decididas (se mantienen y documentan): duplicado exacto que se cita a sí mismo;
+  `p=nil`/`t=nil`; keys manuales <4 segmentos; D112 en runas; conteo de líneas según EOF; errores
+  de I/O en FindOrphans; `.md` case-sensitive y symlinks; `dicc` symlink a directorio; `ToLower`
+  vs `EqualFold`; `Key.Assets` vs `p.Assets`; D109 externo; `p.Vars` desordenado (invariante de
+  Aggregate).
+
+**Resultado (2026-12-01):** bug M1 corregido; `TestProjCT` completo verde en
+`/tmp/dicc-contratest-f7` (20 tests / 30 entradas); gate del repo limpio.
+
 ## Paso 8 — Pipeline + arnés de errores
 
 Archivo: `internal/index/pipeline.go`, `testdata/errores/`.
@@ -359,6 +385,14 @@ Archivo: `internal/index/pipeline.go`, `testdata/errores/`.
   construidos por código; D103 con `dicc/huerfano.md`; D110 se agrega en el paso 10 con
   `.dicc-cache/model.json` corrupto y cache habilitado. Todo fixture se copia a `t.TempDir()`.
 - Gate: los 29 fixtures del paso 8 + D111/D112 dan expected exacto.
+
+**Resultado (2026-12-01):** implementado y verificado. `internal/index/pipeline.go` +
+`pipeline_test.go` + `testdata/errores/`. En el paso 8 quedan **28 carpetas**
+(`D001–D010`, `D011-ausente`, `D011-vacio`, `D012–D018`, `D101–D109`) con `expected.txt`,
+más **D111 y D112 construidos por código** = 30 casos; **D110 se difiere al paso 10** (carpeta +
+cache habilitado) para completar 31. `TestErrores` corre 28 subtests + D111/D112; además tests de
+gates, combinación de etapas, no-escritura, root inválido y determinismo. Gate:
+`gofmt -l`, `go build`, `go vet` y `go test -count=1` limpios.
 
 ## Paso 9 — CLI base + golden
 

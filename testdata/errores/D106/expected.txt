@@ -1,0 +1,1 @@
+src/main.go:6: warning D106: ciclo de dependencias: DOM.SUB.CORE.A → DOM.SUB.CORE.B → DOM.SUB.CORE.A

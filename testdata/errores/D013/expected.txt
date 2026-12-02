@@ -1,0 +1,1 @@
+src/main.go:9: error D013: key "DOM.SUB.OTRO.Y" fuera de taxonomía: concepto "OTRO" no declarado

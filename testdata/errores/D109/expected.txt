@@ -1,0 +1,1 @@
+dicc.toml: warning D109: archivo "CORE" redundante en concepto "DOM.SUB.CORE"

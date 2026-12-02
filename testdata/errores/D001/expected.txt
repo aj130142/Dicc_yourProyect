@@ -1,0 +1,1 @@
+src/main.go:3: error D001: segmento inválido "1MAL" en key "DOM.SUB.CORE.1MAL"

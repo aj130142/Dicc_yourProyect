@@ -1,0 +1,1 @@
+src/main.go:3: error D014: directiva "desc" fuera de un bloque dicc:key

@@ -1,0 +1,1 @@
+dicc.toml: warning D108: concepto "DOM.SUB.CORE" sin desc en dicc.toml

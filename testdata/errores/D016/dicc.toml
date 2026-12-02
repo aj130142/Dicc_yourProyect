@@ -1,0 +1,7 @@
+[DOM.SUB.ONE]
+desc = "Concepto uno suficientemente largo"
+archivo = "compartido"
+
+[DOM.SUB.TWO]
+desc = "Concepto dos suficientemente largo"
+archivo = "compartido"

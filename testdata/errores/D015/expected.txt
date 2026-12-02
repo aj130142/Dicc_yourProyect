@@ -1,0 +1,1 @@
+src/main.go:5: error D015: directiva "desc" repetida

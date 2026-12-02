@@ -1,0 +1,8 @@
+[DOM]
+desc = "Dominio de prueba"
+
+[DOM.SUB]
+desc = "Subdominio de prueba"
+
+[DOM.SUB.CORE]
+desc = "Concepto de prueba suficientemente largo"

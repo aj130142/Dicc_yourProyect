@@ -1,0 +1,1 @@
+src/main.go:6: error D009: dependencia "X.Y.Z.W" de "DOM.SUB.CORE.X" no existe

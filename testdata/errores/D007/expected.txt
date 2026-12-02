@@ -1,0 +1,1 @@
+b.go:5: error D007: key "DOM.SUB.CORE.X" duplicada (ya declarada en a.go:5)

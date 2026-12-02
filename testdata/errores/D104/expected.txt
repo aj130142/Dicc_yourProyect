@@ -1,0 +1,1 @@
+dicc.toml: warning D104: concepto "DOM.SUB.CORE" declarado sin claves

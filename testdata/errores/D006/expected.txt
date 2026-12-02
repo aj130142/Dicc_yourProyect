@@ -1,0 +1,1 @@
+src/main.go:3: error D006: directiva "key" sin símbolo Go asociado en la línea siguiente

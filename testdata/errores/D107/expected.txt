@@ -1,0 +1,1 @@
+src/main.go:5: warning D107: estado "finished" no reconocido en key "DOM.SUB.CORE.X"

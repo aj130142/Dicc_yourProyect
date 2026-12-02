@@ -1,0 +1,1 @@
+src/main.go:4: warning D102: dicc:desc muy corta en key "DOM.SUB.CORE.X" (5 caracteres)

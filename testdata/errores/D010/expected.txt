@@ -1,0 +1,1 @@
+src/main.go:8: error D010: asset "src/noexiste.txt" no existe en disco

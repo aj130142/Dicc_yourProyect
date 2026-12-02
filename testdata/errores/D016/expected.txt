@@ -1,0 +1,1 @@
+dicc/DOM/SUB/compartido.md: error D016: ruta "dicc/DOM/SUB/compartido.md" colisiona con "dicc/DOM/SUB/compartido.md"
