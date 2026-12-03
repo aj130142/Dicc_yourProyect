@@ -537,7 +537,7 @@ func TestFlagsYRoot(t *testing.T) {
 	}{
 		{"sin args", nil, 2},
 		{"comando desconocido", []string{"nope"}, 2},
-		{"keys no implementado", []string{"keys"}, 2},
+		{"comando no implementado", []string{"nope2"}, 2},
 		{"init no-cache", []string{"init", "--no-cache", "--root", root}, 2},
 		{"check sin root", []string{"check", "--root"}, 2},
 		{"flag desconocido", []string{"check", "--foo", "--root", root}, 2},

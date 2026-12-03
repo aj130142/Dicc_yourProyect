@@ -550,10 +550,39 @@ Archivos: `keys.go`, `status.go`, resto de `testdata/query/`.
 - Tests: los 7 estados y exits; `TestStatusCodigoSuelto` cubre precedencia sobre `CON ERRORES`;
   `TestStatusJSON`; `TestStatusRootInvalido`; `TestKeysPlain/Tree/JSON/Empty/NoTaxonomy`.
 
+**Resultado (2026-12-03):** implementado y verificado. `internal/cli/{keys,status}.go`, formatos de
+keys en `internal/index/query.go`, flags/dispatch y helper de aviso; `issues.md` con el pendiente
+[11.1] (newlines en plain/TOON). Tests: keys plain/JSON/tree (sufijo de dos espacios), vacío,
+key-con-hijos, flags inválidas, warning+cache; status de los 7 estados, JSON sin omitempty con
+`validacion:null` en 1–2, layout plain exacto, huérfanos D103, root/flags, no-escritura y cache
+corrupto. Decisiones: `keys`/`status` rechazan `--plain`; `keys --tree --json` → exit 2.
+Gate: `gofmt -l internal cmd`, build, vet y test limpios.
+
+### Fase 12.1 — status propaga errores de I/O
+
+**Bugs M1/M2:** `status` convertía errores de I/O en DESACTUALIZADO/exit 0.
+
+- `countMD` devuelve `(int, error)`: error de `Stat` distinto de ausencia o error de `WalkDir`
+  → stderr + exit 2. `dicc/` ausente → `0, nil`; si es archivo y no hay generados → `0, nil`;
+  con generados, el `ReadFile` da ENOTDIR → exit 2.
+- Comparación de generados: `IsNotExist` → DESACTUALIZADO; cualquier otro error de `ReadFile`
+  (EACCES/EISDIR) → stderr + exit 2.
+- Regresiones: generado con `chmod 000`, subdirectorio de `dicc/` con `chmod 000`, generado como
+  directorio, y ausente que sigue siendo DESACTUALIZADO (tests con skip si `euid==0`).
+- Contrattest 12: `TestKeyStatusCTBugStatusIOGenerado` y `...IODiccSubdir` pasan.
+
+**Resultado (2026-12-03):** M1/M2 corregidos; suite completa verde; contrattest f12 verde.
+
 ## Paso 13 — Entrypoint
 
 Archivo: `cmd/dicc/main.go`: solo `os.Exit(cli.Run(os.Args[1:], os.Stdout, os.Stderr))`.
 Smoke manual sobre un proyecto temporal (init → check → index → status → consultas).
+
+**Resultado (2026-12-03):** implementado y verificado. `go run ./cmd/dicc` en un proyecto temporal
+ejecutó init (ya existente), check 0/0, index (`1 escritos`), status OPERATIVO, `keys --tree`,
+`ls --toon`, `get`, `path`; generó `.dicc-cache/` y `dicc/`. Se agregó además
+`cmd/dicc/main_test.go`, que compila el binario real y cubre exit codes, streams, root inválido,
+flujo init/check/index/status/queries, JSON y aviso por diagnósticos.
 
 ## Paso 14 — README
 
@@ -562,6 +591,9 @@ Smoke manual sobre un proyecto temporal (init → check → index → status →
 la key y lista de directivas; diagnósticos D001–D018 y D101–D112 (D011 en dos variantes);
 comandos de consulta con ejemplos y formatos; sección "Instrucción para IA" (§10.5); nota sobre
 `.dicc-cache/` (transparente, borrable, va en `.gitignore`).
+
+**Resultado (2026-12-03):** README.md creado con todas las secciones requeridas, incluida la
+instrucción para IA exacta y la nota de cache/.gitignore.
 
 ## Verificación final global (checklist §13)
 

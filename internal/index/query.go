@@ -148,6 +148,72 @@ func FormatPath(k *Key) string {
 	return fmt.Sprintf("%s:%d\n", k.Origin.File, k.Origin.Line)
 }
 
+type keysJSON struct {
+	ID   string `json:"id"`
+	File string `json:"file"`
+	Line int    `json:"line"`
+}
+
+// FormatKeysPlain lista ID y origen sin desc.
+func FormatKeysPlain(keys []*Key) string {
+	var b strings.Builder
+	for _, k := range keys {
+		fmt.Fprintf(&b, "%s\t%s:%d\n", k.ID, k.Origin.File, k.Origin.Line)
+	}
+	return b.String()
+}
+
+// FormatKeysJSON lista ID y origen en JSON.
+func FormatKeysJSON(keys []*Key) (string, error) {
+	out := make([]keysJSON, 0, len(keys))
+	for _, k := range keys {
+		out = append(out, keysJSON{ID: k.ID, File: k.Origin.File, Line: k.Origin.Line})
+	}
+	return marshalIndent(out)
+}
+
+type treeNode struct {
+	children map[string]*treeNode
+	key      *Key
+}
+
+// FormatKeysTree imprime el árbol de prefijos de las keys.
+func FormatKeysTree(keys []*Key) string {
+	root := &treeNode{children: map[string]*treeNode{}}
+	for _, k := range keys {
+		node := root
+		for _, seg := range strings.Split(k.ID, ".") {
+			if node.children[seg] == nil {
+				node.children[seg] = &treeNode{children: map[string]*treeNode{}}
+			}
+			node = node.children[seg]
+		}
+		node.key = k
+	}
+
+	var b strings.Builder
+	var walk func(node *treeNode, depth int)
+	walk = func(node *treeNode, depth int) {
+		names := make([]string, 0, len(node.children))
+		for name := range node.children {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		for _, name := range names {
+			child := node.children[name]
+			linea := strings.Repeat("  ", depth) + name
+			if child.key != nil {
+				linea += "  " + fmt.Sprintf("%s:%d", child.key.Origin.File, child.key.Origin.Line)
+			}
+			b.WriteString(linea)
+			b.WriteString("\n")
+			walk(child, depth+1)
+		}
+	}
+	walk(root, 0)
+	return b.String()
+}
+
 func formatGetPlain(k *Key, vars []Var) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Key: %s\n", k.ID)

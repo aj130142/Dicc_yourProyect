@@ -14,6 +14,7 @@ type options struct {
 	root    string
 	noCache bool
 	format  string
+	tree    bool
 }
 
 // Run ejecuta la CLI y devuelve el exit code.
@@ -25,7 +26,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 
 	command := args[0]
 	switch command {
-	case "init", "check", "index", "ls", "find", "get", "path":
+	case "init", "check", "index", "ls", "find", "get", "path", "keys", "status":
 	default:
 		fmt.Fprintf(stderr, "dicc: comando desconocido %q\n", command)
 		usage(stderr)
@@ -39,7 +40,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	switch command {
-	case "init", "check", "index", "ls":
+	case "init", "check", "index", "ls", "keys", "status":
 		if len(positionals) > 0 {
 			fmt.Fprintf(stderr, "dicc: argumento inesperado %q\n", positionals[0])
 			usage(stderr)
@@ -67,6 +68,11 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	if opts.format == "" && (command == "ls" || command == "find" || command == "get") {
 		opts.format = "plain"
 	}
+	if command == "keys" && opts.tree && opts.format == "json" {
+		fmt.Fprintln(stderr, "dicc: --tree y --json son incompatibles")
+		usage(stderr)
+		return 2
+	}
 
 	switch command {
 	case "init":
@@ -81,8 +87,12 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runFind(opts.root, positionals[0], opts.format, stdout, stderr)
 	case "get":
 		return runGet(opts.root, positionals[0], opts.format, stdout, stderr)
-	default:
+	case "path":
 		return runPath(opts.root, positionals[0], stdout, stderr)
+	case "keys":
+		return runKeys(opts.root, opts.tree, opts.format, stdout, stderr)
+	default:
+		return runStatus(opts.root, opts.format, stdout, stderr)
 	}
 }
 
@@ -114,6 +124,11 @@ func parseFlags(command string, args []string) (options, []string, error) {
 				return opts, positionals, fmt.Errorf("formatos incompatibles: --%s y %s", opts.format, arg)
 			}
 			opts.format = f
+		case arg == "--tree":
+			if command != "keys" {
+				return opts, positionals, fmt.Errorf("flag --tree no válido para %s", command)
+			}
+			opts.tree = true
 		case strings.HasPrefix(arg, "-"):
 			return opts, positionals, fmt.Errorf("flag desconocido %q", arg)
 		default:
@@ -129,6 +144,8 @@ func formatAllowed(command, flag string) bool {
 		return flag == "--json" || flag == "--plain" || flag == "--toon"
 	case "get":
 		return flag == "--json" || flag == "--plain"
+	case "keys", "status":
+		return flag == "--json"
 	}
 	return false
 }
@@ -179,13 +196,16 @@ func usage(w io.Writer) {
 	fmt.Fprintln(w, "  find   busca por texto en id/desc")
 	fmt.Fprintln(w, "  get    ficha completa de una key")
 	fmt.Fprintln(w, "  path   archivo:línea de una key")
+	fmt.Fprintln(w, "  keys   lista de claves y origen")
+	fmt.Fprintln(w, "  status estado del proyecto")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Flags:")
 	fmt.Fprintln(w, "  --root <dir>  raíz del proyecto (default \".\")")
 	fmt.Fprintln(w, "  --no-cache    no usar cache (solo check e index)")
 	fmt.Fprintln(w, "  --plain       salida de texto (ls/find/get)")
-	fmt.Fprintln(w, "  --json        salida JSON (ls/find/get)")
+	fmt.Fprintln(w, "  --json        salida JSON (ls/find/get/keys/status)")
 	fmt.Fprintln(w, "  --toon        salida TOON (solo ls/find)")
+	fmt.Fprintln(w, "  --tree        árbol de prefijos (solo keys)")
 }
 
 // joinRoot devuelve la ruta relativa a la raíz con separadores de la plataforma.

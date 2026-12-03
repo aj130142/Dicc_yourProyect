@@ -1,205 +1,243 @@
 # dicc
 
-`dicc` is a Go CLI that keeps a validated domain dictionary next to the code.
+`dicc` es una CLI en Go que extrae un **diccionario de términos** desde directivas
+`//dicc:*` en el código, lo valida contra una taxonomía declarada en `dicc.toml`, genera
+markdown en `dicc/` para humanos y responde consultas puntuales para IA y diagnóstico.
 
-Terms are declared with `//dicc:*` comments attached to Go declarations. A
-`dicc.toml` file defines the allowed vocabulary (domain → subdomain → concept),
-and `dicc index` projects the result as Markdown documentation. Queries such as
-`dicc find` and `dicc get` read the code directly, so they work without loading
-the whole dictionary into context.
+## Problema que resuelve
 
-## Requirements
+El significado de los términos del dominio queda disperso en conversaciones, documentos y
+código. `dicc` mantiene ese vocabulario cerca del símbolo al que pertenece y genera una vista
+navegable sin que la IA tenga que cargar todo el diccionario en contexto.
 
-- Go 1.22 or newer.
-- No external services. The only third-party dependency is
-  `github.com/BurntSushi/toml`.
+## Instalación
 
-## Clone
-
-```sh
-git clone <repository-url>
-cd dicc
-```
-
-## Installation
-
-The CLI entrypoint (`cmd/dicc/main.go`) is not implemented yet. The command
-implementations live in `internal/cli` and the full test suite runs with:
-
-```sh
-go mod download
-go test ./...
-```
-
-Once the entrypoint lands, build or install the binary with:
-
-```sh
-go build -o dicc ./cmd/dicc
-# or
+```bash
 go install ./cmd/dicc
 ```
 
-## How it works
+Requisitos: Go 1.22 o superior. Solo dependencia externa: parser TOML.
 
-1. **Scan** — collects `*.go` files, skipping tests, `vendor`, `testdata`,
-   `node_modules`, dotted/underscored directories and the generated `dicc/`
-   directory.
-2. **Parse** — reads `//dicc:*` directives with `go/parser` and associates each
-   block with the following declaration (function, method, type, const, var,
-   struct field or interface method).
-3. **Aggregate and validate** — merges per-file models, checks dependencies,
-   duplicates and cycles, and validates keys against `dicc.toml`.
-4. **Project** — renders one Markdown file per concept under
-   `dicc/<domain>/<subdomain>/`.
-5. **Cache** — stores the parsed model in `.dicc-cache/` to make repeat runs
-   incremental.
+## Flujo de arranque
 
-Invariants:
+```bash
+dicc init                 # crea dicc.toml si no existe
+dicc keys --tree          # muestra la taxonomía implícita del código
+# editar dicc.toml con las claves y sus desc
+dicc check                # valida el proyecto
+dicc index                # genera dicc/
+dicc status               # estado del proyecto
+```
 
-- Running `dicc index` with and without cache produces byte-identical output.
-- If there is any error diagnostic, `index` writes nothing.
-- `dicc` never deletes files or directories, not even its own output.
-- Generated files contain no timestamps.
+## Formato de `dicc.toml`
 
-## Configuration: `dicc.toml`
-
-The file declares three levels: domain, subdomain and concept. Every
-`//dicc:key` must belong to a declared concept.
+Tres niveles: dominio → subdominio → concepto.
 
 ```toml
 [CLI]
-desc = "Command-line interface"
+desc = "Interfaz de línea de comandos"
 
 [CLI.menu]
-desc = "Menu screens"
+desc = "Pantallas de menú"
 
 [CLI.menu.hubBattle]
-desc = "Main battle menu"
-archivo = "hubBattle"   # optional: output file base name
-max_fichas = 30         # optional: split threshold
-max_lineas = 500        # optional: split threshold
+desc = "Menú principal de batalla"
+archivo    = "hubBattle"   # opcional: nombre de archivo generado
+max_fichas = 30            # opcional (default 50)
+max_lineas = 500           # opcional (default 800)
 ```
 
-When a concept exceeds 50 entries or 800 lines (or its `max_fichas` /
-`max_lineas`), its output is split into one file per fourth key segment,
-provided every key has at least five segments.
+- Dominio y subdominio solo aceptan `desc`.
+- El concepto acepta `desc`, `archivo`, `max_fichas`, `max_lineas`.
+- Un cuarto nivel, campos desconocidos o tipos incorrectos son inválidos.
+- `Empty()` es true si no hay conceptos.
 
-## Keys and directives
+## Gramática de la key
 
-A key has at least four dot-separated segments:
+`<seg>.<seg>.<seg>.<seg>[.<seg>...]`: mínimo 4 segmentos separados por `.`.
 
-```
-DOM.SUB.CONCEPT.NAME
-```
+Cada segmento cumple `^[A-Za-z][A-Za-z0-9_-]*$`, máximo 64 caracteres, y no puede ser un
+nombre reservado de Windows (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`,
+case-insensitive). Los segmentos se copian literalmente a la ruta generada.
 
-Each segment matches `^[A-Za-z][A-Za-z0-9_-]*$`, is at most 64 characters long
-and must not be a reserved Windows name (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`,
-`LPT1`–`LPT9`).
+## Directivas
 
-Directives are comment lines that start exactly with `//dicc:`:
+| Directiva | Argumentos | Efecto |
+|---|---|---|
+| `//dicc:key <KeyID>` | ID | abre la ficha (una por grupo) |
+| `//dicc:desc <texto>` | texto, puede ser vacío | `Desc` |
+| `//dicc:var [<KeyID>] <nombre> [<texto>]` | ver abajo | variable de la key |
+| `//dicc:estado <valor>` | valor | `Estado`; válidos: `pendiente`, `en_progreso`, `hecho`, `deprecado` |
+| `//dicc:nota <texto>` | texto | agrega nota (repetible) |
+| `//dicc:deps <A>, <B>, …` | IDs separados por coma | dependencias (repetible) |
+| `//dicc:fase <texto>` | texto libre | `Fase` |
+| `//dicc:asset <ruta>` | ruta relativa al `.go` | asset (repetible) |
 
-| Directive | Effect |
-| --- | --- |
-| `//dicc:key <KeyID>` | Opens a key block (one per group). |
-| `//dicc:desc <text>` | Key description. |
-| `//dicc:var [<KeyID>] <name> [<text>]` | Adds a variable, optionally for another key. |
-| `//dicc:estado <value>` | Lifecycle state: `pendiente`, `en_progreso`, `hecho`, `deprecado`. |
-| `//dicc:nota <text>` | Adds a note. |
-| `//dicc:deps <A>, <B>, ...` | Adds dependencies. |
-| `//dicc:fase <value>` | Free-form phase. |
-| `//dicc:asset <path>` | Adds an asset; must be covered by `//go:embed`. |
+- `var` con primer token con `.` usa esa KeyID explícita; si no, usa la key del grupo o la
+  key contenedora.
+- Las rutas de `asset` se resuelven relativas al archivo `.go`.
+- Una key inválida descarta su grupo.
 
-Example:
+Ejemplo:
 
 ```go
-//dicc:key CLI.menu.hubBattle.START
-//dicc:desc Starts the battle from the main menu
+//dicc:key DOM.SUB.CORE.ALFA
+//dicc:desc Descripción suficientemente larga
 //dicc:estado hecho
-func StartBattle() {}
+//dicc:var v Descripción de la variable
+func ALFA() {}
 ```
 
-## Commands
+## Diagnósticos
+
+Errores:
+
+| Código | Condición | Mensaje |
+|---|---|---|
+| D001 | Segmento vacío, inválido o reservado | `segmento inválido "<seg>" en key "<key>"` |
+| D002 | Menos de 4 segmentos | `key "<key>" tiene <n> segmentos, mínimo 4` |
+| D003 | Segmento >64 | `segmento "<seg>" excede 64 caracteres` |
+| D004 | Directiva desconocida | `directiva desconocida "<nombre>"` |
+| D005 | Falta argumento | `directiva "<nombre>" requiere argumento` |
+| D006 | `key`/`var` sin símbolo Go | `directiva "<nombre>" sin símbolo Go asociado en la línea siguiente` |
+| D007 | Key duplicada | `key "<id>" duplicada (ya declarada en <archivo>:<línea>)` |
+| D008 | Key sin desc | `key "<id>" sin dicc:desc` |
+| D009 | Dependencia inexistente | `dependencia "<dep>" de "<key>" no existe` |
+| D010 | Asset inexistente | `asset "<ruta>" no existe en disco` |
+| D011 A | Sin `dicc.toml` | `dicc.toml no encontrado` |
+| D011 B | Taxonomía vacía con claves | `dicc.toml está vacío y el código tiene <N> claves` |
+| D012 | `dicc.toml` inválido | `dicc.toml inválido: <detalle>` |
+| D013 | Key fuera de taxonomía | `key "<id>" fuera de taxonomía: <detalle> no declarado` |
+| D014 | Bloque sin `key` | `directiva "<nombre>" fuera de un bloque dicc:key` |
+| D015 | Directiva repetida | `directiva "<nombre>" repetida` |
+| D016 | Colisión de rutas | `ruta "<ruta>" colisiona con "<otra>"` |
+| D017 | Var a key inexistente | `var "<nombre>" referencia key inexistente "<key>"` |
+| D018 | Go no parseable | `archivo Go no parseable: <detalle>` |
+
+Warnings:
+
+| Código | Condición | Mensaje |
+|---|---|---|
+| D101 | `desc` vacía | `dicc:desc vacía en key "<id>"` |
+| D102 | `desc` corta (<10 runas) | `dicc:desc muy corta en key "<id>" (<n> caracteres)` |
+| D103 | `.md` huérfano | `archivo huérfano "<ruta>" en dicc/` |
+| D104 | Concepto sin claves | `concepto "<id>" declarado sin claves` |
+| D105 | Asset sin embed | `asset "<ruta>" sin //go:embed en <archivo>` |
+| D106 | Ciclo de deps | `ciclo de dependencias: <A> → <B> → <A>` |
+| D107 | Estado inválido | `estado "<valor>" no reconocido en key "<id>"` |
+| D108 | Concepto sin desc | `concepto "<id>" sin desc en dicc.toml` |
+| D109 | `archivo` redundante | `archivo "<nombre>" redundante en concepto "<id>"` |
+| D110 | Cache ilegible | `cache ilegible, se reconstruye: <detalle>` |
+| D111 | Excede umbral sin segmento para partir | `concepto "<id>" supera umbral y no tiene segmento para partir` |
+| D112 | Ruta >200 caracteres | `ruta "<ruta>" excede 200 caracteres` |
+
+`check` imprime `<archivo>[:<línea>]: <severidad> <código>: <mensaje>`, las pistas de D011
+indentadas dos espacios y el resumen `<e> errores, <w> warnings`.
+
+## Comandos
 
 ```text
 dicc init   [--root <dir>]
 dicc check  [--no-cache] [--root <dir>]
 dicc index  [--no-cache] [--root <dir>]
 dicc ls     [--json|--toon|--plain] [--root <dir>]
-dicc find   <text> [--json|--toon|--plain] [--root <dir>]
-dicc get    <key>  [--json|--plain] [--root <dir>]
-dicc path   <key>  [--root <dir>]
+dicc find   <texto> [--json|--toon|--plain] [--root <dir>]
+dicc get    <key>   [--json|--plain] [--root <dir>]
+dicc path   <key>   [--root <dir>]
+dicc keys   [--tree] [--json] [--root <dir>]
+dicc status [--json] [--root <dir>]
 ```
 
-These commands are implemented in `internal/cli` but are not yet exposed by a
-binary. `keys` and `status` are planned.
+- `--root` default `.`; accepta `--root <dir>` y `--root=<dir>`; flags antes o después de
+  posicionales; el comando va primero.
+- Exit codes: `0` éxito; `1` resultado negativo (errores de validación, key inexistente,
+  `status` sin configurar/con errores); `2` uso incorrecto, root inválido o error de I/O.
+- Default de formatos: plain. `path` no tiene formatos.
 
-| Command | Description |
-| --- | --- |
-| `init` | Creates a commented `dicc.toml` skeleton. Idempotent. |
-| `check` | Validates the project and reports diagnostics. |
-| `index` | Runs `check` and, if there are no errors, writes `dicc/`. |
-| `ls` | Lists all keys: `id`, `file:line`, description and state. |
-| `find <text>` | Case-insensitive substring search over key IDs and descriptions. |
-| `get <key>` | Shows the full entry: notes, dependencies, assets and variables. |
-| `path <key>` | Prints only `file:line`. |
+### `ls` / `find`
 
-Output formats: `--plain` (default), `--json`, and `--toon` for `ls` and `find`
-only. Query commands are read-only and only write `.dicc-cache/`.
+Plain:
+- `ls`: `<ID>\t<file>:<line>\t"<desc>"\t<estado>`
+- `find`: `<ID>\t<file>:<line>\t"<desc>"`
 
-Exit codes:
+JSON: array de `{"id","file","line","desc","estado"}` (`estado` omitido si vacío). Sin
+resultados: `[]`.
 
-| Code | Meaning |
-| --- | --- |
-| `0` | Success. |
-| `1` | Negative result: validation errors or key not found. |
-| `2` | Bad usage, missing `--root` directory, or I/O error. |
+TOON (solo `ls`/`find`):
 
-## Diagnostics
+```text
+keys[N]{id,file,line,desc,estado}:
+  <id>,<file>,<line>,"<desc>",<estado>
+```
 
-`check` reports errors `D001`–`D018` and warnings `D101`–`D112`, each with
-`file:line`, a message and, where applicable, a hint. Errors block `index`;
-warnings do not. The complete list lives in the project specification
-(`Plan de desarrollo de dicc.md`).
+### `get` / `path`
+
+`path`: `<file>:<line>`.
+
+`get --plain`:
+
+```text
+Key: <id>
+Desc: <desc>
+Estado: <estado>
+Fase: <fase>
+Origen: <file>:<line> (<símbolo>)
+Deps: <A>, <B>
+Assets: <ruta1>, <ruta2>
+Notas:
+  - <nota>
+Variables:
+  - <nombre>: <desc>
+```
+
+Las líneas sin valor se omiten.
+
+### `keys` / `status`
+
+- `keys`: `<ID>\t<file>:<line>`; `--json` devuelve `[{"id","file","line"}]`; `--tree` arma un
+  árbol de prefijos con dos espacios por nivel y hermanos alfabéticos.
+- Sin claves: salida vacía y stderr `no se encontraron claves //dicc:key`.
+- `status`: siete estados en orden de precedencia:
+  `SIN CONFIGURAR`, `CÓDIGO SUELTO`, `CON ERRORES`, `TAXONOMÍA SOLA`, `LISTO PARA INDEXAR`,
+  `DESACTUALIZADO`, `OPERATIVO`. Plain y JSON.
 
 ## Cache
 
-`.dicc-cache/` holds an incremental model of parsed files. It is transparent
-(it never changes `index` output), safe to delete at any time and should not be
-committed. Add it to `.gitignore`:
+`.dicc-cache/` es incremental y transparente: `index` con y sin cache produce `dicc/`
+idéntico byte a byte. Se puede borrar cuando se quiera. Agregalo a `.gitignore`:
 
 ```gitignore
 .dicc-cache/
 ```
 
-## Project layout
+`--no-cache` está disponible en `check` e `index`; las consultas pueden crear/refrescar
+el cache pero nunca escriben `dicc/` ni `dicc.toml`.
 
-```text
-cmd/dicc/          CLI entrypoint (pending)
-internal/index/    scan, parser, taxonomy, aggregation, validation, projection, cache, queries
-internal/cli/      command implementations and argument parsing
-testdata/          golden files and one fixture per diagnostic
-doc/test/          contract tests
-```
+## Desarrollo
 
-## Development
-
-```sh
+```bash
+gofmt -l internal cmd
 go build ./...
 go vet ./...
-go test ./...
+go test ./... -count=1
 ```
 
-## Using dicc with an AI assistant
+## Instrucción para IA
 
 ```text
-This project uses `dicc` as a domain dictionary.
+Este proyecto usa `dicc` como diccionario de términos.
 
-Before assuming what a domain term means:
-- dicc find <term>  -> matching keys with their code location.
-- dicc get <key>    -> full entry for a key.
-- dicc path <key>   -> only file:line.
-- dicc ls --toon     -> compact listing of the whole dictionary.
+Flujo de arranque:
+  dicc init → dicc keys --tree → completar dicc.toml → dicc check → dicc index
 
-Query commands are read-only and avoid loading the entire dictionary into
-context. Prefer querying over inferring.
+Antes de asumir el significado de un término del dominio:
+- dicc find <término>   → claves coincidentes con archivo:línea del código.
+- dicc get <key>        → ficha completa de una clave.
+- dicc path <key>       → solo archivo:línea.
+- dicc ls --toon        → listado compacto de todo el diccionario.
+- dicc keys --tree      → taxonomía implícita del código (sin dicc.toml).
+- dicc status           → estado del proyecto.
+
+Los comandos de consulta son de solo lectura y no requieren cargar el
+diccionario entero en contexto. Preferí consultar antes que inferir.
 ```
