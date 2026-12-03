@@ -2,10 +2,13 @@ package cli
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"dicc/internal/index"
 )
 
 func cliQueryRoot(t *testing.T) string {
@@ -215,6 +218,171 @@ func X() {}
 	}
 	if !strings.HasPrefix(out, "DOM.SUB.CORE.ALFA\t") {
 		t.Fatalf("stdout = %q", out)
+	}
+}
+
+func TestQueryPathsConNewline(t *testing.T) {
+	root := t.TempDir()
+	cliWrite(t, root, "src/a\nb.go", `package main
+
+//dicc:key DOM.SUB.CORE.ALFA
+//dicc:desc Desc
+func ALFA() {}
+`)
+
+	code, out, errOut := cliRun(t, "ls", "--root", root)
+	if code != 0 || errOut != "" {
+		t.Fatalf("ls: code=%d err=%q", code, errOut)
+	}
+	if want := "DOM.SUB.CORE.ALFA\tsrc/a\\nb.go:5\t\"Desc\"\t\n"; out != want {
+		t.Fatalf("ls = %q, quería %q", out, want)
+	}
+	if strings.Count(out, "\n") != 1 {
+		t.Fatalf("ls rompió la línea: %q", out)
+	}
+
+	code, out, errOut = cliRun(t, "find", "alfa", "--root", root)
+	if code != 0 || errOut != "" {
+		t.Fatalf("find: code=%d err=%q", code, errOut)
+	}
+	if want := "DOM.SUB.CORE.ALFA\tsrc/a\\nb.go:5\t\"Desc\"\n"; out != want {
+		t.Fatalf("find = %q, quería %q", out, want)
+	}
+
+	code, out, errOut = cliRun(t, "path", "DOM.SUB.CORE.ALFA", "--root", root)
+	if code != 0 || errOut != "" || out != "src/a\\nb.go:5\n" {
+		t.Fatalf("path: code=%d out=%q err=%q", code, out, errOut)
+	}
+
+	code, out, errOut = cliRun(t, "keys", "--root", root)
+	if code != 0 || errOut != "" || out != "DOM.SUB.CORE.ALFA\tsrc/a\\nb.go:5\n" {
+		t.Fatalf("keys: code=%d out=%q err=%q", code, out, errOut)
+	}
+
+	code, out, errOut = cliRun(t, "keys", "--tree", "--root", root)
+	if code != 0 || errOut != "" || !strings.HasSuffix(out, "  src/a\\nb.go:5\n") {
+		t.Fatalf("keys --tree: code=%d out=%q err=%q", code, out, errOut)
+	}
+
+	code, out, errOut = cliRun(t, "get", "DOM.SUB.CORE.ALFA", "--root", root)
+	if code != 0 || errOut != "" || !strings.Contains(out, "Origen: src/a\\nb.go:5 (ALFA)\n") {
+		t.Fatalf("get: code=%d out=%q err=%q", code, out, errOut)
+	}
+
+	code, out, errOut = cliRun(t, "ls", "--toon", "--root", root)
+	if code != 0 || errOut != "" {
+		t.Fatalf("ls --toon: code=%d err=%q", code, errOut)
+	}
+	wantTOON := "keys[1]{id,file,line,desc,estado}:\n" +
+		"  DOM.SUB.CORE.ALFA,\"src/a\\nb.go\",5,\"Desc\",\n"
+	if out != wantTOON {
+		t.Fatalf("ls --toon = %q, quería %q", out, wantTOON)
+	}
+
+	code, out, errOut = cliRun(t, "ls", "--json", "--root", root)
+	if code != 0 || errOut != "" {
+		t.Fatalf("ls --json: code=%d err=%q", code, errOut)
+	}
+	var arr []map[string]any
+	if err := json.Unmarshal([]byte(out), &arr); err != nil || len(arr) != 1 {
+		t.Fatalf("JSON = %q (%v)", out, err)
+	}
+	if arr[0]["file"] != "src/a\nb.go" || arr[0]["line"].(float64) != 5 {
+		t.Fatalf("JSON = %+v", arr[0])
+	}
+}
+
+func TestQueryPathsConTabYBackslash(t *testing.T) {
+	root := t.TempDir()
+	cliWrite(t, root, "src/a\tb\\c.go", `package main
+
+//dicc:key DOM.SUB.CORE.ALFA
+//dicc:desc Desc
+func ALFA() {}
+`)
+
+	code, out, errOut := cliRun(t, "ls", "--root", root)
+	if code != 0 || errOut != "" {
+		t.Fatalf("ls: code=%d err=%q", code, errOut)
+	}
+	if want := "DOM.SUB.CORE.ALFA\tsrc/a\\tb\\\\c.go:5\t\"Desc\"\t\n"; out != want {
+		t.Fatalf("ls = %q, quería %q", out, want)
+	}
+	if strings.Count(out, "\n") != 1 {
+		t.Fatalf("ls rompió la línea: %q", out)
+	}
+
+	code, out, errOut = cliRun(t, "ls", "--toon", "--root", root)
+	if code != 0 || errOut != "" {
+		t.Fatalf("ls --toon: code=%d err=%q", code, errOut)
+	}
+	wantTOON := "keys[1]{id,file,line,desc,estado}:\n" +
+		"  DOM.SUB.CORE.ALFA,\"src/a\\tb\\\\c.go\",5,\"Desc\",\n"
+	if out != wantTOON {
+		t.Fatalf("ls --toon = %q, quería %q", out, wantTOON)
+	}
+
+	code, out, errOut = cliRun(t, "ls", "--json", "--root", root)
+	if code != 0 || errOut != "" {
+		t.Fatalf("ls --json: code=%d err=%q", code, errOut)
+	}
+	var arr []map[string]any
+	if err := json.Unmarshal([]byte(out), &arr); err != nil || len(arr) != 1 {
+		t.Fatalf("JSON = %q (%v)", out, err)
+	}
+	if arr[0]["file"] != "src/a\tb\\c.go" {
+		t.Fatalf("JSON = %+v", arr[0])
+	}
+}
+
+func TestDiagnosticPathConNewline(t *testing.T) {
+	root := cliCopyOK(t)
+	cliWrite(t, root, "src/a\nb.go", `package main
+
+//dicc:key DOM.SUB.CORE.NUEVA
+func NUEVA() {}
+`)
+	code, out, errOut := cliRun(t, "check", "--root", root)
+	if code != 1 || errOut != "" {
+		t.Fatalf("check: code=%d err=%q", code, errOut)
+	}
+	want := "src/a\\nb.go:3: error D008: key \"DOM.SUB.CORE.NUEVA\" sin dicc:desc\n" +
+		"1 errores, 0 warnings\n"
+	if out != want {
+		t.Fatalf("check = %q, quería %q", out, want)
+	}
+	if strings.Count(out, "\n") != 2 {
+		t.Fatalf("check rompió la línea: %q", out)
+	}
+}
+
+func TestDiagnosticMensajeConPathNewline(t *testing.T) {
+	for _, nombre := range []string{"src/a\nb.go", "src/a\rb.go", "src/a\r\nb.go"} {
+		t.Run(fmt.Sprintf("%q", nombre), func(t *testing.T) {
+			root := cliCopyOK(t)
+			fuente := `package main
+
+//dicc:key DOM.SUB.CORE.NUEVA
+//dicc:desc Descripción suficiente
+func NUEVA() {}
+`
+			cliWrite(t, root, nombre, fuente)
+			cliWrite(t, root, "src/z.go", fuente)
+
+			code, out, errOut := cliRun(t, "check", "--root", root)
+			if code != 1 || errOut != "" {
+				t.Fatalf("check: code=%d err=%q", code, errOut)
+			}
+			esc := index.EscapePath(nombre)
+			want := "src/z.go:5: error D007: key \"DOM.SUB.CORE.NUEVA\" duplicada " +
+				"(ya declarada en " + esc + ":5)\n1 errores, 0 warnings\n"
+			if out != want {
+				t.Fatalf("check = %q, quería %q", out, want)
+			}
+			if strings.Count(out, "\n") != 2 {
+				t.Fatalf("check rompió la línea: %q", out)
+			}
+		})
 	}
 }
 

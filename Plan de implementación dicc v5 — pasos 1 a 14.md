@@ -529,6 +529,30 @@ pero no escriben `dicc/` ni `dicc.toml`; JSON vacío `[]`, TOON N=0 solo header;
 líneas sin valor. `TestFlagsYRoot` se actualizó (`keys` en lugar de `ls` como no implementado).
 Gate: `gofmt -l internal cmd`, `go build`, `go vet` y `go test -count=1` limpios.
 
+### Fase 11.1 — escapes de paths con newline/tab/CR (issue 11.1)
+
+**Origen:** riesgo #17 del contratest fase 11; `issues.md` [11.1]. El único campo real que puede
+contener newline es `Origin.File` (un nombre de archivo de Unix); `estado` y el resto de las
+directivas vienen de una sola línea de comentario.
+
+- `internal/index/query.go`: `EscapePath` escapa `\`→`\\`, tab→`\t`, newline→`\n` y CR→`\r`.
+  Se aplica al campo de archivo de `FormatLS`, `FormatFind`, `FormatGet` (Origen),
+  `FormatPath`, `FormatKeysPlain` y `FormatKeysTree`. `quotedEscaper` agrega newline y CR para
+  TOON y `desc`; el campo `file` de TOON queda quoted si tiene controles.
+- `internal/cli/check.go`: `formatDiagnostic` escapa `d.File` con `index.EscapePath` y sanitiza
+  newline/CR de la línea final (para paths que aparezcan dentro del mensaje, p. ej. D007).
+  CR y LF se escapan por separado: un CRLF se preserva como `\r\n`.
+- JSON no cambia: `encoding/json` ya escapa controles.
+- Tests: `TestEscapePath`, `TestFormatPathsEscapanControles`, `TestFormatTOONPathConNewline`,
+  `TestFormatDiagnosticEscapaControlesEnLinea` y, por integración, `TestQueryPathsConNewline`,
+  `TestQueryPathsConTabYBackslash`, `TestDiagnosticPathConNewline` y
+  `TestDiagnosticMensajeConPathNewline` (LF/CR/CRLF).
+- README e `issues.md` actualizados; [11.1] queda resuelto.
+
+**Resultado (2026-12-03):** implementado y verificado. `go test ./... -count=1` verde; paths
+normales byte a byte idénticos; los paths con newline/tab/CR quedan en una sola línea con los
+escapes documentados.
+
 ## Paso 12 — Consultas (parte 2)
 
 Archivos: `keys.go`, `status.go`, resto de `testdata/query/`.

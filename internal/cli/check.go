@@ -21,17 +21,22 @@ func runCheck(root string, noCache bool, stdout, stderr io.Writer) int {
 	return 0
 }
 
+var lineBreakEscaper = strings.NewReplacer(
+	"\n", `\n`,
+	"\r", `\r`,
+)
+
 func formatDiagnostic(d index.Diagnostic) string {
 	var b strings.Builder
 	if d.File != "" {
-		b.WriteString(d.File)
+		b.WriteString(index.EscapePath(d.File))
 		if d.Line > 0 {
 			fmt.Fprintf(&b, ":%d", d.Line)
 		}
 		b.WriteString(": ")
 	}
 	fmt.Fprintf(&b, "%s %s: %s", d.Severity, d.Code, d.Message)
-	return b.String()
+	return lineBreakEscaper.Replace(b.String())
 }
 
 func printReport(w io.Writer, ds []index.Diagnostic) (errores, warnings int) {

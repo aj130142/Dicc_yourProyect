@@ -72,3 +72,13 @@ go test ./internal/cli -run 'TestQueryCT' -count=1 -v
 - Cubre flags/dispatch, posicionales, `ls`/`find`/`get`/`path`, plain/JSON/TOON byte a byte, escapes y quoting, semántica de `Load`, avisos, cache/read-only, root/symlinks, determinismo y regresión.
 - No hay tests fallando intencionalmente: no se confirmó ningún bug nuevo.
 - No se modificó producción ni los tests existentes del repositorio original.
+
+## 5. Addendum 11.1 (2026-12-03) — resolución del riesgo #17
+
+El riesgo #17 se cerró con la **Fase 11.1**: los campos de archivo de `ls`, `find`, `get`
+(Origen), `path`, `keys` (plain y `--tree`) y TOON escapan `\`→`\\`, tab→`\t`, newline→`\n` y
+CR→`\r`; `desc` también escapa newline/CR; los diagnósticos escapan el path y los saltos de
+línea del mensaje. JSON no cambia. Tests de regresión: `TestEscapePath`,
+`TestFormatPathsEscapanControles`, `TestFormatTOONPathConNewline`,
+`TestQueryPathsConNewline`, `TestQueryPathsConTabYBackslash`, `TestDiagnosticPathConNewline` y
+`TestDiagnosticMensajeConPathNewline`. `issues.md` [11.1] queda resuelto.

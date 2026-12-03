@@ -23,6 +23,85 @@ func TestFormatLSPlain(t *testing.T) {
 	}
 }
 
+func TestEscapePath(t *testing.T) {
+	casos := []struct{ in, want string }{
+		{"src/a.go", "src/a.go"},
+		{`src/a\b.go`, `src/a\\b.go`},
+		{"src/a\tb.go", `src/a\tb.go`},
+		{"src/a\nb.go", `src/a\nb.go`},
+		{"src/a\rb.go", `src/a\rb.go`},
+	}
+	for _, c := range casos {
+		if got := EscapePath(c.in); got != c.want {
+			t.Errorf("EscapePath(%q) = %q, quería %q", c.in, got, c.want)
+		}
+	}
+}
+
+func TestFormatPathsEscapanControles(t *testing.T) {
+	k := &Key{
+		ID:     "DOM.SUB.CORE.ALFA",
+		Desc:   "Desc",
+		Estado: "hecho",
+		Origin: Origin{File: "src/a\nb.go", Line: 3, Symbol: "ALFA"},
+	}
+
+	ls, err := FormatLS([]*Key{k}, "plain")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "DOM.SUB.CORE.ALFA\tsrc/a\\nb.go:3\t\"Desc\"\thecho\n"; ls != want {
+		t.Fatalf("LS = %q, quería %q", ls, want)
+	}
+
+	find, err := FormatFind([]*Key{k}, "plain")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "DOM.SUB.CORE.ALFA\tsrc/a\\nb.go:3\t\"Desc\"\n"; find != want {
+		t.Fatalf("Find = %q, quería %q", find, want)
+	}
+
+	get, err := FormatGet(k, nil, "plain")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(get, "Origen: src/a\\nb.go:3 (ALFA)\n") {
+		t.Fatalf("Get = %q", get)
+	}
+
+	if path := FormatPath(k); path != "src/a\\nb.go:3\n" {
+		t.Fatalf("Path = %q", path)
+	}
+
+	if keys := FormatKeysPlain([]*Key{k}); keys != "DOM.SUB.CORE.ALFA\tsrc/a\\nb.go:3\n" {
+		t.Fatalf("Keys plain = %q", keys)
+	}
+
+	tree := FormatKeysTree([]*Key{k})
+	if !strings.HasSuffix(tree, "  src/a\\nb.go:3\n") {
+		t.Fatalf("Tree = %q", tree)
+	}
+}
+
+func TestFormatTOONPathConNewline(t *testing.T) {
+	k := &Key{
+		ID:     "DOM.SUB.CORE.ALFA",
+		Desc:   "Desc",
+		Estado: "hecho",
+		Origin: Origin{File: "src/a\nb.go", Line: 3},
+	}
+	got, err := FormatLS([]*Key{k}, "toon")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "keys[1]{id,file,line,desc,estado}:\n" +
+		"  DOM.SUB.CORE.ALFA,\"src/a\\nb.go\",3,\"Desc\",hecho\n"
+	if got != want {
+		t.Fatalf("TOON = %q, quería %q", got, want)
+	}
+}
+
 func TestFormatFindPlain(t *testing.T) {
 	keys := []*Key{{ID: "A.B.C.D", Desc: "desc", Estado: "hecho", Origin: Origin{File: "f.go", Line: 1}}}
 	got, err := FormatFind(keys, "plain")

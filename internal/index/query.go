@@ -82,7 +82,7 @@ func FormatLS(keys []*Key, format string) (string, error) {
 		var b strings.Builder
 		for _, k := range keys {
 			fmt.Fprintf(&b, "%s\t%s:%d\t\"%s\"\t%s\n",
-				k.ID, k.Origin.File, k.Origin.Line, escapeQuoted(k.Desc), k.Estado)
+				k.ID, EscapePath(k.Origin.File), k.Origin.Line, escapeQuoted(k.Desc), k.Estado)
 		}
 		return b.String(), nil
 	case "json":
@@ -101,7 +101,7 @@ func FormatFind(keys []*Key, format string) (string, error) {
 		var b strings.Builder
 		for _, k := range keys {
 			fmt.Fprintf(&b, "%s\t%s:%d\t\"%s\"\n",
-				k.ID, k.Origin.File, k.Origin.Line, escapeQuoted(k.Desc))
+				k.ID, EscapePath(k.Origin.File), k.Origin.Line, escapeQuoted(k.Desc))
 		}
 		return b.String(), nil
 	case "json":
@@ -145,7 +145,7 @@ func FormatGet(k *Key, vars []Var, format string) (string, error) {
 
 // FormatPath devuelve file:line del símbolo.
 func FormatPath(k *Key) string {
-	return fmt.Sprintf("%s:%d\n", k.Origin.File, k.Origin.Line)
+	return fmt.Sprintf("%s:%d\n", EscapePath(k.Origin.File), k.Origin.Line)
 }
 
 type keysJSON struct {
@@ -158,7 +158,7 @@ type keysJSON struct {
 func FormatKeysPlain(keys []*Key) string {
 	var b strings.Builder
 	for _, k := range keys {
-		fmt.Fprintf(&b, "%s\t%s:%d\n", k.ID, k.Origin.File, k.Origin.Line)
+		fmt.Fprintf(&b, "%s\t%s:%d\n", k.ID, EscapePath(k.Origin.File), k.Origin.Line)
 	}
 	return b.String()
 }
@@ -203,7 +203,7 @@ func FormatKeysTree(keys []*Key) string {
 			child := node.children[name]
 			linea := strings.Repeat("  ", depth) + name
 			if child.key != nil {
-				linea += "  " + fmt.Sprintf("%s:%d", child.key.Origin.File, child.key.Origin.Line)
+				linea += "  " + fmt.Sprintf("%s:%d", EscapePath(child.key.Origin.File), child.key.Origin.Line)
 			}
 			b.WriteString(linea)
 			b.WriteString("\n")
@@ -226,7 +226,7 @@ func formatGetPlain(k *Key, vars []Var) string {
 	if k.Fase != "" {
 		fmt.Fprintf(&b, "Fase: %s\n", k.Fase)
 	}
-	origen := fmt.Sprintf("%s:%d", k.Origin.File, k.Origin.Line)
+	origen := fmt.Sprintf("%s:%d", EscapePath(k.Origin.File), k.Origin.Line)
 	if k.Origin.Symbol != "" {
 		origen += " (" + k.Origin.Symbol + ")"
 	}
@@ -289,10 +289,25 @@ var quotedEscaper = strings.NewReplacer(
 	`\`, `\\`,
 	`"`, `\"`,
 	"\t", `\t`,
+	"\n", `\n`,
+	"\r", `\r`,
 )
 
 func escapeQuoted(s string) string {
 	return quotedEscaper.Replace(s)
+}
+
+var pathEscaper = strings.NewReplacer(
+	`\`, `\\`,
+	"\t", `\t`,
+	"\n", `\n`,
+	"\r", `\r`,
+)
+
+// EscapePath escapa los caracteres que romperían la salida de una línea:
+// backslash, tab, newline y carriage return.
+func EscapePath(s string) string {
+	return pathEscaper.Replace(s)
 }
 
 func toonField(s string) string {

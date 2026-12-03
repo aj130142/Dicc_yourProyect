@@ -132,7 +132,9 @@ Warnings:
 | D112 | Ruta >200 caracteres | `ruta "<ruta>" excede 200 caracteres` |
 
 `check` imprime `<archivo>[:<línea>]: <severidad> <código>: <mensaje>`, las pistas de D011
-indentadas dos espacios y el resumen `<e> errores, <w> warnings`.
+indentadas dos espacios y el resumen `<e> errores, <w> warnings`. El `<archivo>` escapa `\`,
+  tab, newline y CR; los newline/CR que aparezcan dentro del mensaje también se escapan por
+  separado (CRLF → `\r\n`) para mantener una línea por diagnóstico.
 
 ## Comandos
 
@@ -160,8 +162,10 @@ dicc status [--json] [--root <dir>]
 Plain:
 - `ls`: `<ID>\t<file>:<line>\t"<desc>"\t<estado>`
 - `find`: `<ID>\t<file>:<line>\t"<desc>"`
-- En la descripción entre comillas se escapan `\`, `"` y tab. Un `estado` vacío en `ls`
-  deja el tabulador final.
+- En el campo `<file>` se escapan `\`→`\\`, tab→`\t`, newline→`\n` y CR→`\r`; un CRLF se
+  preserva como `\r\n`.
+- En la descripción entre comillas se escapan `\`→`\\`, `"`→`\"`, tab→`\t`, newline→`\n` y
+  CR→`\r`; un CRLF se preserva como `\r\n`. Un `estado` vacío en `ls` deja el tabulador final.
 
 JSON: array de `{"id","file","line","desc","estado"}` (`estado` omitido si vacío). Sin
 resultados: `[]`.
@@ -175,12 +179,14 @@ keys[N]{id,file,line,desc,estado}:
 
 - `id`, `file` y `estado` van sin comillas solo si todos sus caracteres están en
   `A-Za-z0-9_-./`; si no, se citan con `"..."`.
-- `desc` va siempre entre comillas; escapes `\`, `"` y tab igual que en plain.
+- `desc` va siempre entre comillas; escapes `\`, `"`, tab, newline y CR, con CRLF preservado
+  como `\r\n`. En `file` se escapan `\`, tab, newline y CR, con CRLF preservado como `\r\n`;
+  si tiene caracteres especiales, el campo va entre comillas.
 - Un `estado` vacío es campo vacío y la fila termina en coma.
 
 ### `get` / `path`
 
-`path`: `<file>:<line>`.
+`path`: `<file>:<line>`. El campo `<file>` usa los mismos escapes que `ls`/`find`.
 
 `get --plain`:
 
@@ -206,7 +212,8 @@ Las líneas sin valor se omiten.
 ### `keys` / `status`
 
 - `keys`: `<ID>\t<file>:<line>`; `--json` devuelve `[{"id","file","line"}]`; `--tree` arma un
-  árbol de prefijos con dos espacios por nivel y hermanos alfabéticos.
+  árbol de prefijos con dos espacios por nivel y hermanos alfabéticos. En `<file>` se escapan
+  `\`, tab, newline y CR; el sufijo de `--tree` usa el mismo escape.
 - Sin claves: salida vacía y stderr `no se encontraron claves //dicc:key`.
 - `status`: siete estados en orden de precedencia:
   `SIN CONFIGURAR`, `CÓDIGO SUELTO`, `CON ERRORES`, `TAXONOMÍA SOLA`, `LISTO PARA INDEXAR`,
