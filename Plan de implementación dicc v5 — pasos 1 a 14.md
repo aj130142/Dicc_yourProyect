@@ -519,6 +519,16 @@ Archivos: `query.go`, `ls.go`, `find.go`, `get.go`, `path.go`, `testdata/query/`
   Empty`, `TestFlagsDespuesDePosicionales`, `TestGetPlain/JSON/Missing`, `TestPath`,
   `TestQueryGeneratesCache`, `TestQueryReadOnly`.
 
+**Resultado (2026-12-02):** implementado y verificado. `internal/index/query.go` +
+`internal/cli/{ls,find,get,path}.go`; dispatch/flags en `cli.go`; `testdata/query/proyecto/`.
+Tests de formatos y CLI: plain/JSON/TOON, escapes, búsqueda case-insensitive, get/path, aviso por
+diagnósticos, cache generado, read-only, flags inválidos, root inválido y salidas vacías.
+Decisiones: `path` sin key usa el mismo mensaje que `get`; `find ""` → usage/exit 2; formatos
+repetidos iguales son idempotentes y mezclados son exit 2; las consultas crean/refrescan cache
+pero no escriben `dicc/` ni `dicc.toml`; JSON vacío `[]`, TOON N=0 solo header; `get --plain` omite
+líneas sin valor. `TestFlagsYRoot` se actualizó (`keys` en lugar de `ls` como no implementado).
+Gate: `gofmt -l internal cmd`, `go build`, `go vet` y `go test -count=1` limpios.
+
 ## Paso 12 — Consultas (parte 2)
 
 Archivos: `keys.go`, `status.go`, resto de `testdata/query/`.

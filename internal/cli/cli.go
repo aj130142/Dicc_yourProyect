@@ -6,11 +6,14 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"dicc/internal/index"
 )
 
 type options struct {
 	root    string
 	noCache bool
+	format  string
 }
 
 // Run ejecuta la CLI y devuelve el exit code.
@@ -22,7 +25,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 
 	command := args[0]
 	switch command {
-	case "init", "check", "index":
+	case "init", "check", "index", "ls", "find", "get", "path":
 	default:
 		fmt.Fprintf(stderr, "dicc: comando desconocido %q\n", command)
 		usage(stderr)
@@ -35,25 +38,51 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		usage(stderr)
 		return 2
 	}
-	if len(positionals) > 0 {
-		fmt.Fprintf(stderr, "dicc: argumento inesperado %q\n", positionals[0])
+	switch command {
+	case "init", "check", "index", "ls":
+		if len(positionals) > 0 {
+			fmt.Fprintf(stderr, "dicc: argumento inesperado %q\n", positionals[0])
+			usage(stderr)
+			return 2
+		}
+	case "find", "get", "path":
+		if len(positionals) != 1 {
+			fmt.Fprintf(stderr, "dicc: cantidad de argumentos incorrecta para %s\n", command)
+			usage(stderr)
+			return 2
+		}
+	}
+	if command == "find" && positionals[0] == "" {
+		fmt.Fprintln(stderr, "dicc: find requiere un texto no vacío")
 		usage(stderr)
 		return 2
 	}
+
 	clean, err := normalizeRoot(opts.root)
 	if err != nil {
 		fmt.Fprintf(stderr, "dicc: %v\n", err)
 		return 2
 	}
 	opts.root = clean
+	if opts.format == "" && (command == "ls" || command == "find" || command == "get") {
+		opts.format = "plain"
+	}
 
 	switch command {
 	case "init":
 		return runInit(opts.root, stdout, stderr)
 	case "check":
 		return runCheck(opts.root, opts.noCache, stdout, stderr)
-	default:
+	case "index":
 		return runIndex(opts.root, opts.noCache, stdout, stderr)
+	case "ls":
+		return runLs(opts.root, opts.format, stdout, stderr)
+	case "find":
+		return runFind(opts.root, positionals[0], opts.format, stdout, stderr)
+	case "get":
+		return runGet(opts.root, positionals[0], opts.format, stdout, stderr)
+	default:
+		return runPath(opts.root, positionals[0], stdout, stderr)
 	}
 }
 
@@ -76,6 +105,15 @@ func parseFlags(command string, args []string) (options, []string, error) {
 				return opts, positionals, fmt.Errorf("flag --no-cache no válido para %s", command)
 			}
 			opts.noCache = true
+		case arg == "--json" || arg == "--plain" || arg == "--toon":
+			if !formatAllowed(command, arg) {
+				return opts, positionals, fmt.Errorf("flag %s no válido para %s", arg, command)
+			}
+			f := strings.TrimPrefix(arg, "--")
+			if opts.format != "" && opts.format != f {
+				return opts, positionals, fmt.Errorf("formatos incompatibles: --%s y %s", opts.format, arg)
+			}
+			opts.format = f
 		case strings.HasPrefix(arg, "-"):
 			return opts, positionals, fmt.Errorf("flag desconocido %q", arg)
 		default:
@@ -83,6 +121,16 @@ func parseFlags(command string, args []string) (options, []string, error) {
 		}
 	}
 	return opts, positionals, nil
+}
+
+func formatAllowed(command, flag string) bool {
+	switch command {
+	case "ls", "find":
+		return flag == "--json" || flag == "--plain" || flag == "--toon"
+	case "get":
+		return flag == "--json" || flag == "--plain"
+	}
+	return false
 }
 
 func normalizeRoot(root string) (string, error) {
@@ -108,6 +156,18 @@ func normalizeRoot(root string) (string, error) {
 	return clean, nil
 }
 
+func loadForQuery(root string, stderr io.Writer) (*index.LoadResult, int) {
+	load, err := index.Load(root, index.Options{})
+	if err != nil {
+		fmt.Fprintf(stderr, "dicc: %v\n", err)
+		return nil, 2
+	}
+	if index.HasErrors(load.Diagnostics) {
+		fmt.Fprintln(stderr, "aviso: el código tiene diagnósticos; corré dicc check")
+	}
+	return load, 0
+}
+
 func usage(w io.Writer) {
 	fmt.Fprintln(w, "Usage: dicc <command> [flags]")
 	fmt.Fprintln(w)
@@ -115,10 +175,17 @@ func usage(w io.Writer) {
 	fmt.Fprintln(w, "  init   crea dicc.toml")
 	fmt.Fprintln(w, "  check  valida el proyecto")
 	fmt.Fprintln(w, "  index  valida y escribe dicc/")
+	fmt.Fprintln(w, "  ls     lista compacta de claves")
+	fmt.Fprintln(w, "  find   busca por texto en id/desc")
+	fmt.Fprintln(w, "  get    ficha completa de una key")
+	fmt.Fprintln(w, "  path   archivo:línea de una key")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Flags:")
 	fmt.Fprintln(w, "  --root <dir>  raíz del proyecto (default \".\")")
 	fmt.Fprintln(w, "  --no-cache    no usar cache (solo check e index)")
+	fmt.Fprintln(w, "  --plain       salida de texto (ls/find/get)")
+	fmt.Fprintln(w, "  --json        salida JSON (ls/find/get)")
+	fmt.Fprintln(w, "  --toon        salida TOON (solo ls/find)")
 }
 
 // joinRoot devuelve la ruta relativa a la raíz con separadores de la plataforma.
