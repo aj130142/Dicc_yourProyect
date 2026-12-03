@@ -593,7 +593,15 @@ comandos de consulta con ejemplos y formatos; sección "Instrucción para IA" (�
 `.dicc-cache/` (transparente, borrable, va en `.gitignore`).
 
 **Resultado (2026-12-03):** README.md creado con todas las secciones requeridas, incluida la
-instrucción para IA exacta y la nota de cache/.gitignore.
+instrucción para IA exacta y la nota de cache/.gitignore. Cierre: sección “Ejemplos de consulta”
+con salidas ilustrativas, aclaración de que `--plain` solo aplica a ls/find/get, y corrección del
+typo `accepta`→`acepta`. El bloque “Instrucción para IA” quedó verificado byte a byte contra §10.5;
+tablas con 19 filas de error (D011 A/B) y 12 warnings; gate verde. **Fase 14.1:** alineados los
+placeholders de D007/D008/D009/D013/D101/D102/D107 a §5.2/§5.3; el ejemplo de `dicc.toml` usa
+`archivo = "batalla"` (sin D109); se documentaron escapes plain, quoting/estado vacío en TOON,
+campos/omitempty de get JSON, layout/sugerencias de status y su JSON de 9 campos con
+`validacion:null` en estados 1–2. El ejemplo del README se verificó con el binario: `0 errores,
+0 warnings` e `index` correcto.
 
 ## Verificación final global (checklist §13)
 

@@ -42,7 +42,7 @@ desc = "Pantallas de menú"
 
 [CLI.menu.hubBattle]
 desc = "Menú principal de batalla"
-archivo    = "hubBattle"   # opcional: nombre de archivo generado
+archivo    = "batalla"     # opcional: nombre de archivo generado; no debe ser igual al concepto (D109)
 max_fichas = 30            # opcional (default 50)
 max_lineas = 500           # opcional (default 800)
 ```
@@ -100,14 +100,14 @@ Errores:
 | D004 | Directiva desconocida | `directiva desconocida "<nombre>"` |
 | D005 | Falta argumento | `directiva "<nombre>" requiere argumento` |
 | D006 | `key`/`var` sin símbolo Go | `directiva "<nombre>" sin símbolo Go asociado en la línea siguiente` |
-| D007 | Key duplicada | `key "<id>" duplicada (ya declarada en <archivo>:<línea>)` |
-| D008 | Key sin desc | `key "<id>" sin dicc:desc` |
-| D009 | Dependencia inexistente | `dependencia "<dep>" de "<key>" no existe` |
+| D007 | Key duplicada | `key "<key>" duplicada (ya declarada en <archivo>:<línea>)` |
+| D008 | Key sin desc | `key "<key>" sin dicc:desc` |
+| D009 | Dependencia inexistente | `dependencia "<key>" de "<keyPadre>" no existe` |
 | D010 | Asset inexistente | `asset "<ruta>" no existe en disco` |
 | D011 A | Sin `dicc.toml` | `dicc.toml no encontrado` |
 | D011 B | Taxonomía vacía con claves | `dicc.toml está vacío y el código tiene <N> claves` |
 | D012 | `dicc.toml` inválido | `dicc.toml inválido: <detalle>` |
-| D013 | Key fuera de taxonomía | `key "<id>" fuera de taxonomía: <detalle> no declarado` |
+| D013 | Key fuera de taxonomía | `key "<key>" fuera de taxonomía: <detalle> no declarado` |
 | D014 | Bloque sin `key` | `directiva "<nombre>" fuera de un bloque dicc:key` |
 | D015 | Directiva repetida | `directiva "<nombre>" repetida` |
 | D016 | Colisión de rutas | `ruta "<ruta>" colisiona con "<otra>"` |
@@ -118,13 +118,13 @@ Warnings:
 
 | Código | Condición | Mensaje |
 |---|---|---|
-| D101 | `desc` vacía | `dicc:desc vacía en key "<id>"` |
-| D102 | `desc` corta (<10 runas) | `dicc:desc muy corta en key "<id>" (<n> caracteres)` |
+| D101 | `desc` vacía | `dicc:desc vacía en key "<key>"` |
+| D102 | `desc` corta (<10 runas) | `dicc:desc muy corta en key "<key>" (<n> caracteres)` |
 | D103 | `.md` huérfano | `archivo huérfano "<ruta>" en dicc/` |
 | D104 | Concepto sin claves | `concepto "<id>" declarado sin claves` |
 | D105 | Asset sin embed | `asset "<ruta>" sin //go:embed en <archivo>` |
 | D106 | Ciclo de deps | `ciclo de dependencias: <A> → <B> → <A>` |
-| D107 | Estado inválido | `estado "<valor>" no reconocido en key "<id>"` |
+| D107 | Estado inválido | `estado "<valor>" no reconocido en key "<key>"` |
 | D108 | Concepto sin desc | `concepto "<id>" sin desc en dicc.toml` |
 | D109 | `archivo` redundante | `archivo "<nombre>" redundante en concepto "<id>"` |
 | D110 | Cache ilegible | `cache ilegible, se reconstruye: <detalle>` |
@@ -148,17 +148,20 @@ dicc keys   [--tree] [--json] [--root <dir>]
 dicc status [--json] [--root <dir>]
 ```
 
-- `--root` default `.`; accepta `--root <dir>` y `--root=<dir>`; flags antes o después de
+- `--root` default `.`; acepta `--root <dir>` y `--root=<dir>`; flags antes o después de
   posicionales; el comando va primero.
 - Exit codes: `0` éxito; `1` resultado negativo (errores de validación, key inexistente,
   `status` sin configurar/con errores); `2` uso incorrecto, root inválido o error de I/O.
-- Default de formatos: plain. `path` no tiene formatos.
+- Default de formatos: plain. `--plain` explícito solo aplica a `ls`, `find` y `get`;
+  `keys` usa `--json`/`--tree`; `status` usa `--json`; `path` no tiene formatos.
 
 ### `ls` / `find`
 
 Plain:
 - `ls`: `<ID>\t<file>:<line>\t"<desc>"\t<estado>`
 - `find`: `<ID>\t<file>:<line>\t"<desc>"`
+- En la descripción entre comillas se escapan `\`, `"` y tab. Un `estado` vacío en `ls`
+  deja el tabulador final.
 
 JSON: array de `{"id","file","line","desc","estado"}` (`estado` omitido si vacío). Sin
 resultados: `[]`.
@@ -169,6 +172,11 @@ TOON (solo `ls`/`find`):
 keys[N]{id,file,line,desc,estado}:
   <id>,<file>,<line>,"<desc>",<estado>
 ```
+
+- `id`, `file` y `estado` van sin comillas solo si todos sus caracteres están en
+  `A-Za-z0-9_-./`; si no, se citan con `"..."`.
+- `desc` va siempre entre comillas; escapes `\`, `"` y tab igual que en plain.
+- Un `estado` vacío es campo vacío y la fila termina en coma.
 
 ### `get` / `path`
 
@@ -192,6 +200,9 @@ Variables:
 
 Las líneas sin valor se omiten.
 
+`get --json`: incluye `id`, `desc`, `file`, `line` siempre; `estado`, `fase`, `simbolo`,
+`notas`, `deps`, `assets` y `vars` con `omitempty`. Cada var es `{"name","desc"}`.
+
 ### `keys` / `status`
 
 - `keys`: `<ID>\t<file>:<line>`; `--json` devuelve `[{"id","file","line"}]`; `--tree` arma un
@@ -200,6 +211,63 @@ Las líneas sin valor se omiten.
 - `status`: siete estados en orden de precedencia:
   `SIN CONFIGURAR`, `CÓDIGO SUELTO`, `CON ERRORES`, `TAXONOMÍA SOLA`, `LISTO PARA INDEXAR`,
   `DESACTUALIZADO`, `OPERATIVO`. Plain y JSON.
+- Plain de `status` muestra `dicc.toml`, `.dicc-cache/` y `dicc/` con `✅ presente` /
+  `❌ ausente` (cache también `desactualizado`), seguido de las estadísticas de código,
+  `Claves`/`Variables`/`Assets`, la línea `Validación:` (`n/a` en estados 1–2) y `Estado`;
+  si no es `OPERATIVO` agrega `Sugerencia: <texto>`.
+- `--json` de `status` es un objeto de 9 campos: `estado`, `dicc_toml`
+  (`presente`, `dominios`, `subdominios`, `conceptos`), `cache` (`presente`, `fresco`),
+  `dicc_dir` (`presente`, `archivos_md`), `codigo` (`archivos_go`, `con_directivas`,
+  `sin_directivas`), `claves`, `variables`, `assets` y `validacion`
+  (`{"errores","warnings"}` o `null` en estados 1–2). No usa `omitempty`.
+
+## Ejemplos de consulta
+
+```bash
+# taxonomía implícita del código (sin dicc.toml)
+dicc keys --tree
+
+# búsqueda case-insensitive en ID y descripción
+dicc find batalla
+
+# listado compacto TOON
+dicc ls --toon
+
+# ficha completa y ubicación
+dicc get CLI.menu.hubBattle.start
+dicc path CLI.menu.hubBattle.start
+
+# estado del proyecto
+dicc status
+```
+
+Salidas ilustrativas:
+
+```text
+$ dicc keys --tree
+CLI
+  menu
+    hubBattle
+      start  cmd/menu.go:42
+
+$ dicc find batalla
+CLI.menu.hubBattle.start	cmd/menu.go:42	"Acceso al menú de batalla"
+
+$ dicc ls --toon
+keys[1]{id,file,line,desc,estado}:
+  CLI.menu.hubBattle.start,cmd/menu.go,42,"Acceso al menú de batalla",hecho
+
+$ dicc path CLI.menu.hubBattle.start
+cmd/menu.go:42
+
+$ dicc status | tail -3
+Validación:             0 errores, 0 warnings
+
+Estado: OPERATIVO
+```
+
+`get` en formato plano muestra el bloque de la sección anterior; `--json` devuelve los mismos
+campos en JSON. Usá `--root <dir>` si el proyecto no está en el directorio actual.
 
 ## Cache
 
