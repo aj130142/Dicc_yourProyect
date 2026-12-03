@@ -1,6 +1,7 @@
 package index
 
 import (
+	"os"
 	"path/filepath"
 )
 
@@ -35,22 +36,65 @@ func Load(root string, opts Options) (*LoadResult, error) {
 		return nil, err
 	}
 
+	var cache *Cache
+	var cacheDiags []Diagnostic
+	cachePresent, cacheFresh := false, false
+	if !opts.NoCache {
+		cache, cacheDiags = LoadCache(root)
+		cachePresent = cache.present
+		cacheFresh = cache.present && cache.versionOK
+	}
+
 	models := map[string]*FileModel{}
-	var diags []Diagnostic
+	diags := append([]Diagnostic{}, cacheDiags...)
 	for _, rel := range paths {
-		fm, err := ParseFile(filepath.Join(root, filepath.FromSlash(rel)), rel)
+		abs := filepath.Join(root, filepath.FromSlash(rel))
+		fi, err := os.Stat(abs)
 		if err != nil {
 			return nil, err
 		}
+
+		var fm *FileModel
+		fresh := false
+		if cache != nil {
+			fm, fresh = cache.Lookup(rel, fi, func() ([]byte, error) {
+				return os.ReadFile(abs)
+			})
+		}
+		if !fresh {
+			fm, err = ParseFile(abs, rel)
+			if err != nil {
+				return nil, err
+			}
+			if cache != nil {
+				cache.Put(rel, fm)
+			}
+			cacheFresh = false
+		}
 		models[rel] = fm
 		diags = append(diags, fm.Diagnostics...)
+	}
+
+	if cache != nil {
+		cache.Prune(paths)
+		if cache.pruned {
+			cacheFresh = false
+		}
+		if len(paths) > 0 || cache.present || len(cacheDiags) > 0 {
+			_ = cache.Save(root)
+		}
 	}
 
 	project, aggDiags := Aggregate(models)
 	diags = append(diags, aggDiags...)
 	SortDiagnostics(diags)
 
-	return &LoadResult{Project: project, Diagnostics: diags}, nil
+	return &LoadResult{
+		Project:      project,
+		Diagnostics:  diags,
+		CachePresent: cachePresent,
+		CacheFresh:   cacheFresh,
+	}, nil
 }
 
 // Check ejecuta las etapas 1–8 y ordena los diagnósticos. No escribe nada.

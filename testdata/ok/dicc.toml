@@ -1,0 +1,26 @@
+[DOM]
+desc = "Dominio de prueba"
+
+[DOM.SUB]
+desc = "Subdominio de prueba"
+
+[DOM.SUB.CORE]
+desc = "Concepto principal de prueba"
+
+[DOM.SUB.EXTRA]
+desc = "Concepto auxiliar de prueba"
+
+[DOM.OTRO]
+desc = "Otro subdominio de prueba"
+
+[DOM.OTRO.TOOL]
+desc = "Herramienta de prueba"
+
+[API]
+desc = "API de prueba"
+
+[API.V1]
+desc = "Versión uno de la API"
+
+[API.V1.HTTP]
+desc = "Cliente HTTP de prueba"

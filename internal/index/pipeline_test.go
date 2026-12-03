@@ -108,6 +108,9 @@ func TestErrores(t *testing.T) {
 			copyTree(t, fixture, tmp)
 
 			opts := Options{NoCache: true}
+			if e.Name() == "D110" {
+				opts.NoCache = false
+			}
 			res, err := Check(tmp, opts)
 			if err != nil {
 				t.Fatalf("Check: %v", err)

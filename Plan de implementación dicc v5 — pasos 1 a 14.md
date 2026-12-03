@@ -418,6 +418,44 @@ Archivos: `internal/cli/cli.go`, `init.go`, `check.go`, `index.go`; `testdata/ok
 - Tests de integración: `init` crea y no modifica; `check` tras `init` sin código → 0;
   golden de `index`; `TestIndexNoBorra`; `TestIndexIdempotente`.
 
+**Resultado (2026-12-01):** implementado y verificado. `internal/cli/{cli,init,check,index}.go`
++ `cli_test.go` + `testdata/ok/` (2 dominios, 3 subdominios, 4 conceptos, 15 keys) y golden de
+4 archivos. Gate: `gofmt -l internal cmd`, `go build ./...`, `go vet ./...` y
+`go test ./... -count=1` limpios.
+
+### Fase 9.1 — resolución de riesgos post-contratest
+
+**Contratest:** 23 tests en `/tmp/dicc-contratest-f9` sin bugs confirmados; informe en
+`doc/test/dicc-contratest/dicc-contratest-f9/CLI_CONTRATEST.md`.
+
+- Root symlink: `validateRoot` y `ScanFiles` usan `os.Lstat` y rechazan el root final si es
+  symlink (exit 2); un root con symlinks intermedios y directorio real final sigue válido.
+- `init`: usa `os.Lstat`; cualquier entrada existente (archivo, directorio o symlink, incluso
+  roto) cuenta como “ya existe”, exit 0, sin seguir el symlink. La creación usa
+  `O_CREATE|O_EXCL` y elimina el archivo si la escritura falla.
+- Pruebas permanentes: `internal/cli/cli_regression_test.go` y
+  `internal/index/scan_regression_test.go`.
+- Decisiones que no cambian: flags antes del comando → exit 2; `dicc/` con symlinks internos se
+  documenta; archivo generado idéntico conserva su modo; error de escritura en `index` puede
+  dejar archivos previos; D110/cache siguen para el paso 10.
+
+### Fase 9.2 — corrección del bypass de root symlink
+
+**Bugs A1/A2:** `os.Lstat` sin normalizar resolvía el symlink final en `link/`, `link/.`, `link//`,
+`link/./`, y permitía `link/..` (el root efectivo pasaba a ser el padre del destino).
+
+- Fix: `normalizeRoot` y `ScanFiles` rechazan root vacío y cualquier componente `..`; normalizan
+  con `filepath.Clean`; aplican `os.Lstat(clean)`; rechazan symlink final o no-directorio; `Run`
+  usa la ruta limpia en `init`/`check`/`index` y `ScanFiles` recorre la ruta limpia.
+- Pruebas permanentes: variantes trailing/dot y `..` en `internal/cli/cli_regression_test.go` y
+  `internal/index/scan_regression_test.go`; `Load`/`Check` con root symlink → error; symlink
+  intermedio con variantes de barra/punto sigue funcionando.
+- Contrattest 9.1: los dos tests de bug (`TestCLI91CTBugRootSymlinkTrailingSlash`,
+  `TestCLI91CTBugRootSymlinkDotDot`) pasan; suite completa verde.
+- Decisiones que no cambian: se rechaza cualquier `..` en el root (rutas limpias/absolutas);
+  symlinks intermedios con directorio final real se aceptan; `dicc/` con symlinks internos no se
+  endurece; flags antes del comando → exit 2; D110/cache siguen para el paso 10.
+
 ## Paso 10 — Cache
 
 Archivo: `internal/index/cache.go`, `testdata/cache/` y fixture D110.
@@ -435,6 +473,30 @@ Archivo: `internal/index/cache.go`, `testdata/cache/` y fixture D110.
   versión/archivos/contenido, mtime sin cambio de contenido, corrupto (D110), conserva D005,
   D010 con cache y `.go` sin cambios.
 - Se agrega la carpeta `D110` al arnés de errores.
+
+**Resultado (2026-12-01):** implementado y verificado. `internal/index/cache.go` +
+`cache_test.go`, `testdata/cache/proyecto/` y fixture `D110`. Cache único atómico; invalidación por
+`parser_version`, conjunto de archivos, contenido y mtime; D110 con reconstrucción; estados
+`CachePresent`/`CacheFresh`; diagnósticos del parser conservados; D010 revalidado con cache.
+Decisión aplicada: un proyecto sin `.go`, sin cache y sin D110 no crea `.dicc-cache/`.
+`--no-cache` no lee ni escribe. Se actualizaron los tests de fase 9 que asumían ausencia de cache.
+Gate: `gofmt -l internal cmd`, `go build`, `go vet` y `go test -count=1` limpios.
+
+### Fase 10.1 — stat seguro en `Lookup`
+
+**Riesgo del contratest:** `SavedAt = MinInt64` desbordaba `SavedAt - 2s` y el atajo por stat
+devolvía fresco sin hashear. Baja severidad (cache local/manipulado), pero es un edge real.
+
+- Fix: en `Lookup`, el atajo por stat exige `SavedAt > 2s` y `MTime > 0`; si no, va por hash.
+  Caches normales no cambian; `saved_at` cero/negativo/MinInt o mtime no positivo fuerzan hash.
+- Tests: `TestLookupSavedAtInvalidos` (MinInt64, -1, 0, 1s, 2s, 2s+1, MTime 0/-1, hash incorrecto)
+  y `TestCacheSavedAtMinIntReparsea` (cache manipulado con sentinel viejo → reparsea y usa el
+  contenido real).
+- El resto de los riesgos del contratest (stat confía en size+mtime, hash vacío con stat,
+  `saved_at` futuro, symlinks de `.dicc-cache`, umask, Save silencioso, sin locking) se mantienen
+  como decisiones/limitaciones documentadas.
+
+**Resultado (2026-12-02):** `Lookup` con stat seguro; tests nuevos; gate limpio.
 
 ## Paso 11 — Consultas (parte 1)
 

@@ -11,20 +11,32 @@ import (
 
 // ScanFiles devuelve las rutas relativas (con "/") de los .go a procesar, ordenadas.
 func ScanFiles(root string) ([]string, error) {
-	info, err := os.Stat(root)
+	if root == "" {
+		return nil, fmt.Errorf("root inválido: ruta vacía")
+	}
+	for _, part := range strings.Split(filepath.ToSlash(root), "/") {
+		if part == ".." {
+			return nil, fmt.Errorf("root inválido: no puede contener '..': %s", root)
+		}
+	}
+	clean := filepath.Clean(root)
+	info, err := os.Lstat(clean)
 	if err != nil {
 		return nil, fmt.Errorf("root inválido: %w", err)
 	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return nil, fmt.Errorf("root no es un directorio: %s (symlink)", clean)
+	}
 	if !info.IsDir() {
-		return nil, fmt.Errorf("root no es un directorio: %s", root)
+		return nil, fmt.Errorf("root no es un directorio: %s", clean)
 	}
 
 	var files []string
-	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+	err = filepath.WalkDir(clean, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		rel, err := filepath.Rel(root, p)
+		rel, err := filepath.Rel(clean, p)
 		if err != nil {
 			return err
 		}
