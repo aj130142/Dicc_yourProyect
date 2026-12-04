@@ -1,4 +1,4 @@
-# dicc
+# dicc 1.0
 
 `dicc` es una CLI en Go que extrae un **diccionario de términos** desde directivas
 `//dicc:*` en el código, lo valida contra una taxonomía declarada en `dicc.toml`, genera
