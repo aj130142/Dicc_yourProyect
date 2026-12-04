@@ -1,0 +1,7 @@
+=== exit: 0
+=== stdout ===
+keys[3]{id,file,line,desc,estado}:
+  DOM.SUB.CORE.ALFA,src/main.go,15,"Alfa descripción suficientemente larga",hecho
+  DOM.SUB.CORE.BETA,src/main.go,20,"Beta descripción suficientemente larga",pendiente
+  DOM.SUB.OTRO.GAMMA,src/main.go,24,"Gamma descripción suficientemente larga",
+=== stderr ===

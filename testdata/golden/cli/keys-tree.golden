@@ -1,0 +1,10 @@
+=== exit: 0
+=== stdout ===
+DOM
+  SUB
+    CORE
+      ALFA  src/main.go:15
+      BETA  src/main.go:20
+    OTRO
+      GAMMA  src/main.go:24
+=== stderr ===

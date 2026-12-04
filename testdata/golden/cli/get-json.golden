@@ -1,0 +1,28 @@
+=== exit: 0
+=== stdout ===
+{
+  "id": "DOM.SUB.CORE.ALFA",
+  "desc": "Alfa descripción suficientemente larga",
+  "file": "src/main.go",
+  "line": 15,
+  "estado": "hecho",
+  "fase": "Fase 1",
+  "simbolo": "ALFA",
+  "notas": [
+    "Primera nota",
+    "Segunda nota"
+  ],
+  "deps": [
+    "DOM.SUB.CORE.BETA"
+  ],
+  "assets": [
+    "src/assets/nota.txt"
+  ],
+  "vars": [
+    {
+      "name": "v",
+      "desc": "Descripción de la variable"
+    }
+  ]
+}
+=== stderr ===

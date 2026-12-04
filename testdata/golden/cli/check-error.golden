@@ -1,0 +1,5 @@
+=== exit: 1
+=== stdout ===
+src/diag.go:3: error D008: key "DOM.SUB.CORE.SIN" sin dicc:desc
+1 errores, 0 warnings
+=== stderr ===

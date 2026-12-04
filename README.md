@@ -12,6 +12,26 @@ navegable sin que la IA tenga que cargar todo el diccionario en contexto.
 
 ## Instalación
 
+### Binario precompilado
+
+Descarga el binario para tu sistema desde
+[Releases](https://github.com/aj130142/Dicc_yourProyect/releases/latest):
+
+| Sistema | Archivo |
+|---|---|
+| Linux x86_64 / ARM64 | `dicc_linux_amd64` / `dicc_linux_arm64` |
+| macOS Intel / Apple Silicon | `dicc_darwin_amd64` / `dicc_darwin_arm64` |
+| Windows x86_64 / ARM64 | `dicc_windows_amd64.exe` / `dicc_windows_arm64.exe` |
+
+Ejemplo en Linux o macOS:
+
+```bash
+curl -fsSL https://github.com/aj130142/Dicc_yourProyect/releases/latest/download/dicc_linux_amd64 \
+  -o dicc && chmod +x dicc && sudo mv dicc /usr/local/bin/
+```
+
+### Desde el código
+
 ```bash
 go install ./cmd/dicc
 ```
@@ -315,4 +335,148 @@ Antes de asumir el significado de un término del dominio:
 
 Los comandos de consulta son de solo lectura y no requieren cargar el
 diccionario entero en contexto. Preferí consultar antes que inferir.
+```
+
+## Prompts para IA
+
+Estos prompts son autocontenidos: no asumen que la otra IA conozca `dicc`.
+Si la otra IA no sabe qué es `dicc`, pegale primero el bloque **Estructuras** y
+después el prompt que corresponda. Si el proyecto no está en el directorio
+actual, agregá `--root <dir>` a los comandos.
+
+### Estructuras que maneja `dicc`
+
+`dicc` extrae un diccionario de términos desde comentarios Go y lo valida
+contra `dicc.toml`.
+
+#### En el código
+
+Una key es un grupo de comentarios justo antes de una declaración Go:
+
+```go
+//dicc:key DOM.SUB.CORE.ALFA
+//dicc:desc Descripción suficientemente larga
+//dicc:estado hecho
+func ALFA() {}
+```
+
+- `//dicc:key <ID>` abre la ficha.
+- `//dicc:desc <texto>` describe el término.
+- `//dicc:estado <valor>` es opcional.
+- `//dicc:var`, `//dicc:nota`, `//dicc:deps` y `//dicc:asset` enriquecen la ficha.
+- El `ID` tiene forma `DOMINIO.SUBDOMINIO.CONCEPTO.TÉRMINO`.
+- El `ID` debe tener al menos 4 segmentos.
+- Cada segmento cumple `^[A-Za-z][A-Za-z0-9_-]*$`, máximo 64 caracteres.
+
+#### En `dicc.toml`
+
+```toml
+[DOM]
+desc = "Dominio"
+
+[DOM.SUB]
+desc = "Subdominio"
+
+[DOM.SUB.CORE]
+desc = "Concepto"
+```
+
+- Los tres primeros segmentos del `ID` se corresponden con `DOM`, `SUB` y `CORE`.
+- `desc` es obligatorio en los tres niveles.
+- `archivo`, `max_fichas` y `max_lineas` son opcionales solo en el nivel concepto.
+- Las keys del código no se declaran una por una en `dicc.toml`; se declaran los
+  dominios, subdominios y conceptos que las agrupan.
+
+### Prompt A — completar `dicc.toml` cuando ya existen keys
+
+```text
+Actuá como asistente de `dicc` en este proyecto.
+
+Objetivo: completar o generar `dicc.toml` a partir de las keys que ya existen
+en el código.
+
+Reglas:
+- No modifiques el código Go.
+- No inventes keys nuevas.
+- Usá las keys existentes como fuente de verdad.
+- Mantené el formato de `dicc.toml` con dominio, subdominio y concepto.
+
+Pasos:
+1. Ejecutá `dicc init`.
+2. Ejecutá `dicc keys --tree`.
+3. Analizá las keys detectadas.
+4. Creá o completá `dicc.toml` con:
+   - dominio,
+   - subdominio,
+   - concepto,
+   - `desc`.
+5. Ejecutá `dicc check`.
+6. Corregí D011, D012, D013, D108 y D109 sin tocar el código.
+7. Ejecutá `dicc index`.
+8. Ejecutá `dicc status`.
+
+Seguimiento:
+- Antes de empezar, describí el plan en tres líneas.
+- Después de cada cambio, registrá qué hiciste.
+- Al terminar, entregá:
+  - keys detectadas,
+  - conceptos creados o corregidos,
+  - salida final de `dicc check`,
+  - pendientes.
+```
+
+### Prompt B — agregar keys cuando el proyecto no las tiene
+
+```text
+Actuá como asistente de `dicc` en este proyecto.
+
+Objetivo: detectar conceptos del dominio en el código, agregar las keys
+correspondientes y crear o completar `dicc.toml`.
+
+Reglas:
+- Modificá solo comentarios Go y `dicc.toml`.
+- No cambies la lógica del programa.
+- No anotes helpers técnicos ni funciones triviales.
+- Identificá conceptos de negocio, entidades, acciones y reglas del dominio.
+- Cada key debe tener al menos 4 segmentos.
+- Si ya existe una key equivalente, no la dupliques.
+
+Pasos:
+1. Ejecutá `dicc init`.
+2. Ejecutá `dicc keys --tree`.
+3. Analizá el código y detectá símbolos que representen conceptos del dominio.
+4. Agregá `//dicc:key` y `//dicc:desc` justo antes de cada símbolo relevante.
+5. Creá o completá `dicc.toml` con la taxonomía que agrupe esas keys.
+6. Ejecutá `dicc check`.
+7. Corregí D001, D002, D003, D008, D011, D012 y D013.
+8. Ejecutá `dicc index`.
+9. Ejecutá `dicc status`.
+
+Seguimiento:
+- Antes de empezar, describí el plan en tres líneas.
+- Después de cada cambio, registrá:
+  - qué key agregaste,
+  - en qué símbolo,
+  - en qué archivo,
+  - qué concepto le corresponde en `dicc.toml`.
+- Al terminar, entregá:
+  - keys agregadas,
+  - conceptos creados,
+  - salida final de `dicc check`,
+  - pendientes.
+```
+
+### Bloque de seguimiento común
+
+```text
+Antes de terminar, verificá y reportá:
+
+1. Comandos ejecutados y su resultado.
+2. Keys creadas, modificadas o reutilizadas.
+3. Cambios en `dicc.toml`.
+4. Diagnósticos finales de `dicc check`.
+5. Si `dicc index` generó o actualizó documentación.
+6. Qué quedó pendiente y por qué.
+
+No des por terminado el trabajo si `dicc check` sigue con errores.
 ```

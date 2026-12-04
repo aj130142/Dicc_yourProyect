@@ -1,0 +1,4 @@
+=== exit: 0
+=== stdout ===
+src/main.go:15
+=== stderr ===

@@ -1,0 +1,32 @@
+=== exit: 0
+=== stdout ===
+{
+  "estado": "OPERATIVO",
+  "dicc_toml": {
+    "presente": true,
+    "dominios": 1,
+    "subdominios": 1,
+    "conceptos": 2
+  },
+  "cache": {
+    "presente": true,
+    "fresco": true
+  },
+  "dicc_dir": {
+    "presente": true,
+    "archivos_md": 2
+  },
+  "codigo": {
+    "archivos_go": 1,
+    "con_directivas": 1,
+    "sin_directivas": 0
+  },
+  "claves": 3,
+  "variables": 1,
+  "assets": 1,
+  "validacion": {
+    "errores": 0,
+    "warnings": 0
+  }
+}
+=== stderr ===

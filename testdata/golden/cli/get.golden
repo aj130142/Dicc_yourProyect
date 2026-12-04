@@ -1,0 +1,15 @@
+=== exit: 0
+=== stdout ===
+Key: DOM.SUB.CORE.ALFA
+Desc: Alfa descripción suficientemente larga
+Estado: hecho
+Fase: Fase 1
+Origen: src/main.go:15 (ALFA)
+Deps: DOM.SUB.CORE.BETA
+Assets: src/assets/nota.txt
+Notas:
+  - Primera nota
+  - Segunda nota
+Variables:
+  - v: Descripción de la variable
+=== stderr ===

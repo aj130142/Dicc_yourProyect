@@ -1,0 +1,4 @@
+=== exit: 0
+=== stdout ===
+DOM.SUB.CORE.ALFA	src/main.go:15	"Alfa descripción suficientemente larga"
+=== stderr ===

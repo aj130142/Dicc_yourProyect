@@ -1,0 +1,25 @@
+=== exit: 0
+=== stdout ===
+[
+  {
+    "id": "DOM.SUB.CORE.ALFA",
+    "file": "src/main.go",
+    "line": 15,
+    "desc": "Alfa descripción suficientemente larga",
+    "estado": "hecho"
+  },
+  {
+    "id": "DOM.SUB.CORE.BETA",
+    "file": "src/main.go",
+    "line": 20,
+    "desc": "Beta descripción suficientemente larga",
+    "estado": "pendiente"
+  },
+  {
+    "id": "DOM.SUB.OTRO.GAMMA",
+    "file": "src/main.go",
+    "line": 24,
+    "desc": "Gamma descripción suficientemente larga"
+  }
+]
+=== stderr ===

@@ -1,0 +1,19 @@
+=== exit: 0
+=== stdout ===
+dicc.toml     ✅ presente (1 dominios, 1 subdominios, 2 conceptos)
+.dicc-cache/  ✅ presente, fresco
+dicc/         ✅ presente (2 archivos .md)
+
+Código:
+  archivos .go          1
+  con directivas        1  (100%)
+  sin directivas        0
+
+Claves:                 3
+Variables:              1
+Assets:                 1
+
+Validación:             0 errores, 0 warnings
+
+Estado: OPERATIVO
+=== stderr ===
