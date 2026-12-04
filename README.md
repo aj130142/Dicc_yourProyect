@@ -140,7 +140,7 @@ Warnings:
 |---|---|---|
 | D101 | `desc` vacía | `dicc:desc vacía en key "<key>"` |
 | D102 | `desc` corta (<10 runas) | `dicc:desc muy corta en key "<key>" (<n> caracteres)` |
-| D103 | `.md` huérfano | `archivo huérfano "<ruta>" en dicc/` |
+| D103 | Ficha autogenerada que `index` ya no generaría | `archivo huérfano "<ruta>" en dicc/` |
 | D104 | Concepto sin claves | `concepto "<id>" declarado sin claves` |
 | D105 | Asset sin embed | `asset "<ruta>" sin //go:embed en <archivo>` |
 | D106 | Ciclo de deps | `ciclo de dependencias: <A> → <B> → <A>` |
@@ -150,6 +150,9 @@ Warnings:
 | D110 | Cache ilegible | `cache ilegible, se reconstruye: <detalle>` |
 | D111 | Excede umbral sin segmento para partir | `concepto "<id>" supera umbral y no tiene segmento para partir` |
 | D112 | Ruta >200 caracteres | `ruta "<ruta>" excede 200 caracteres` |
+
+D103 solo aplica a fichas que llevan el marcador `<!-- autogenerado por dicc; no editar a mano -->`;
+los `.md` escritos a mano dentro de `dicc/` se ignoran.
 
 `check` imprime `<archivo>[:<línea>]: <severidad> <código>: <mensaje>`, las pistas de D011
 indentadas dos espacios y el resumen `<e> errores, <w> warnings`. El `<archivo>` escapa `\`,

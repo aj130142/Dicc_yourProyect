@@ -1,0 +1,20 @@
+# dicc.toml — vocabulario válido del proyecto.
+# Toda key //dicc:key debe pertenecer a un concepto declarado aquí.
+#
+# Estructura de tres niveles: dominio → subdominio → concepto.
+#
+# Ejemplo:
+#
+#   [CLI]
+#   desc = "Interfaz de línea de comandos"
+#
+#   [CLI.menu]
+#   desc = "Pantallas de menú"
+#
+#   [CLI.menu.hubBattle]
+#   desc = "Menú principal de batalla"
+#
+# Opcionales por concepto:
+#   archivo    = "nombre-sin-extension"
+#   max_fichas = 50
+#   max_lineas = 800

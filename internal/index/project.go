@@ -1,6 +1,7 @@
 package index
 
 import (
+	"bytes"
 	"fmt"
 	"io/fs"
 	"os"
@@ -14,6 +15,8 @@ const (
 	maxFichasPorDefecto = 50
 	maxLineasPorDefecto = 800
 	maxRuta             = 200
+
+	generatedMarker = "<!-- autogenerado por dicc; no editar a mano -->"
 )
 
 // Project devuelve las rutas de dicc/ y su contenido. No escribe nada.
@@ -123,7 +126,8 @@ func Project(p *ProjectModel, t *Taxonomy) (map[string]string, []Diagnostic) {
 	return generated, diags
 }
 
-// FindOrphans recorre dicc/ y reporta los .md que no están en generated. Solo lectura.
+// FindOrphans recorre dicc/ y reporta los .md autogenerados por dicc que no están en
+// generated. Los .md manuales (sin el marcador) se ignoran. Solo lectura.
 func FindOrphans(root string, generated map[string]string) []Diagnostic {
 	dir := filepath.Join(root, "dicc")
 	info, err := os.Stat(dir)
@@ -147,9 +151,14 @@ func FindOrphans(root string, generated map[string]string) []Diagnostic {
 			return nil
 		}
 		rel = filepath.ToSlash(rel)
-		if _, ok := generated[rel]; !ok {
-			huerfanos = append(huerfanos, rel)
+		if _, ok := generated[rel]; ok {
+			return nil
 		}
+		data, err := os.ReadFile(p)
+		if err != nil || !bytes.Contains(data, []byte(generatedMarker)) {
+			return nil
+		}
+		huerfanos = append(huerfanos, rel)
 		return nil
 	})
 	sort.Strings(huerfanos)
@@ -169,7 +178,7 @@ func FindOrphans(root string, generated map[string]string) []Diagnostic {
 func renderKeys(titulo string, keys []*Key, varsPorKey map[string][]Var) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s\n\n", titulo)
-	b.WriteString("<!-- autogenerado por dicc; no editar a mano -->\n\n")
+	b.WriteString(generatedMarker + "\n\n")
 	for _, k := range keys {
 		fmt.Fprintf(&b, "## %s\n\n", k.ID)
 		if k.Desc != "" {

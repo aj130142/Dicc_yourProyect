@@ -205,7 +205,7 @@ func TestStatusOrphan(t *testing.T) {
 	if code, _, _ := cliRun(t, "index", "--root", root); code != 0 {
 		t.Fatal("index falló")
 	}
-	cliWrite(t, root, "dicc/huerfano.md", "x\n")
+	cliWrite(t, root, "dicc/huerfano.md", "<!-- autogenerado por dicc; no editar a mano -->\nx\n")
 	m := statusMap(t, "--json", "--root", root)
 	if m["estado"] != "OPERATIVO" {
 		t.Fatalf("estado = %v", m["estado"])

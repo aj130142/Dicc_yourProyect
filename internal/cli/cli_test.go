@@ -351,7 +351,8 @@ func TestCheckNoEscribe(t *testing.T) {
 
 func TestCheckOrphan(t *testing.T) {
 	root := cliCopyOK(t)
-	cliWrite(t, root, "dicc/huerfano.md", "x\n")
+	cliWrite(t, root, "dicc/huerfano.md", "<!-- autogenerado por dicc; no editar a mano -->\nx\n")
+	cliWrite(t, root, "dicc/manual.md", "documento escrito a mano\n")
 	code, out, errOut := cliRun(t, "check", "--root", root)
 	if code != 0 || errOut != "" {
 		t.Fatalf("code=%d out=%q err=%q", code, out, errOut)
@@ -414,7 +415,7 @@ func TestIndexActualiza(t *testing.T) {
 
 func TestIndexNoBorra(t *testing.T) {
 	root := cliCopyOK(t)
-	cliWrite(t, root, "dicc/huerfano.md", "x\n")
+	cliWrite(t, root, "dicc/huerfano.md", "<!-- autogenerado por dicc; no editar a mano -->\nx\n")
 	code, out, errOut := cliRun(t, "index", "--root", root)
 	if code != 0 || errOut != "" {
 		t.Fatalf("code=%d out=%q err=%q", code, out, errOut)

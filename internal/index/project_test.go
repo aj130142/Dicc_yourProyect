@@ -361,8 +361,9 @@ func TestFindOrphans(t *testing.T) {
 		}
 	}
 	escribir("dicc/generado.md", "gen")
-	escribir("dicc/huerfano.md", "h")
-	escribir("dicc/sub/huerfano2.md", "h2")
+	escribir("dicc/huerfano.md", generatedMarker+"\nh")
+	escribir("dicc/sub/huerfano2.md", generatedMarker+"\nh2")
+	escribir("dicc/manual.md", "documento escrito a mano")
 	escribir("dicc/notas.txt", "n")
 
 	generated := map[string]string{"dicc/generado.md": "gen"}
