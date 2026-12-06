@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -306,6 +307,9 @@ func TestStatusCacheReadonly(t *testing.T) {
 }
 
 func TestStatusIOGeneradoNoLegible(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows no aplica permisos POSIX")
+	}
 	if os.Geteuid() == 0 {
 		t.Skip("euid 0 ignora permisos")
 	}
@@ -326,6 +330,9 @@ func TestStatusIOGeneradoNoLegible(t *testing.T) {
 }
 
 func TestStatusIODiccSubdirNoLegible(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows no aplica permisos POSIX")
+	}
 	if os.Geteuid() == 0 {
 		t.Skip("euid 0 ignora permisos")
 	}

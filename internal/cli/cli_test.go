@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -514,6 +515,9 @@ func TestIndexNoCache(t *testing.T) {
 }
 
 func TestIndexFileMode(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows no tiene permisos POSIX")
+	}
 	root := cliCopyOK(t)
 	if code, _, _ := cliRun(t, "index", "--root", root); code != 0 {
 		t.Fatalf("index code=%d", code)

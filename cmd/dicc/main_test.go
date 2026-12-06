@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -25,6 +26,9 @@ func diccBinary(t *testing.T) string {
 			return
 		}
 		diccBin = filepath.Join(dir, "dicc")
+		if runtime.GOOS == "windows" {
+			diccBin += ".exe"
+		}
 		cmd := exec.Command("go", "build", "-o", diccBin, ".")
 		if b, err := cmd.CombinedOutput(); err != nil {
 			diccBinErr = &buildError{output: string(b), err: err}

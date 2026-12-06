@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -222,6 +223,9 @@ func X() {}
 }
 
 func TestQueryPathsConNewline(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("nombres de archivo POSIX no válidos en Windows")
+	}
 	root := t.TempDir()
 	cliWrite(t, root, "src/a\nb.go", `package main
 
@@ -293,6 +297,9 @@ func ALFA() {}
 }
 
 func TestQueryPathsConTabYBackslash(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("nombres de archivo POSIX no válidos en Windows")
+	}
 	root := t.TempDir()
 	cliWrite(t, root, "src/a\tb\\c.go", `package main
 
@@ -336,6 +343,9 @@ func ALFA() {}
 }
 
 func TestDiagnosticPathConNewline(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("nombres de archivo POSIX no válidos en Windows")
+	}
 	root := cliCopyOK(t)
 	cliWrite(t, root, "src/a\nb.go", `package main
 
@@ -357,6 +367,9 @@ func NUEVA() {}
 }
 
 func TestDiagnosticMensajeConPathNewline(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("nombres de archivo POSIX no válidos en Windows")
+	}
 	for _, nombre := range []string{"src/a\nb.go", "src/a\rb.go", "src/a\r\nb.go"} {
 		t.Run(fmt.Sprintf("%q", nombre), func(t *testing.T) {
 			root := cliCopyOK(t)
