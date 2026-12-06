@@ -10,6 +10,53 @@ El significado de los términos del dominio queda disperso en conversaciones, do
 código. `dicc` mantiene ese vocabulario cerca del símbolo al que pertenece y genera una vista
 navegable sin que la IA tenga que cargar todo el diccionario en contexto.
 
+## Enfoque: nombres para lo que se discute
+
+`dicc` no documenta todo el código. Pone un **nombre estable** a los artefactos que
+humanos e IA mencionan al hablar del proyecto, y resuelve ese nombre a
+`archivo:línea` con `dicc find`, `dicc get` o `dicc path`.
+
+| Artefacto | Se anota sobre | Ejemplo de key |
+|---|---|---|
+| Ventana, diálogo o popup | la función o struct Go que lo construye | `GUI.usuarios.dialogos.editar` |
+| Tabla o grilla importante | la función, struct o var que la define | `GUI.usuarios.tablas.listado` |
+| Función clave del dominio | la función | `GUI.usuarios.acciones.baja` |
+| Variable importante | su `var` o el campo del struct | `GUI.usuarios.estado.actual` |
+| Grupo de variables poco importantes | la `var` principal o el `type` que las agrupa | `GUI.usuarios.estado.sesion` |
+
+La key no dice «una ventana emergente»: dice **cuál**. Un reporte como «la ventana
+emergente de editar usuarios dio error» se vuelve
+`GUI.usuarios.dialogos.editar dio error`, y `dicc path GUI.usuarios.dialogos.editar`
+devuelve el archivo y la línea exactos aunque el diseño del diálogo sea malo o el
+nombre en el código sea otro.
+
+```go
+//dicc:key GUI.usuarios.dialogos.editar
+//dicc:desc Diálogo de edición de un usuario existente
+//dicc:var nombreCampo Campo editable del nombre
+//dicc:var rolCampo Selector de rol del usuario
+func abrirDlgEditarUsuario(u Usuario) { /* ... */ }
+```
+
+Un grupo de variables poco importantes usa **una sola key**; cada variable va como
+`//dicc:var` en esa ficha:
+
+```go
+//dicc:key GUI.usuarios.estado.sesion
+//dicc:desc Grupo de variables de sesión del módulo de usuarios
+//dicc:var usuarioActual Usuario logueado
+var usuarioActual Usuario
+
+//dicc:var GUI.usuarios.estado.sesion permisos Permisos activos
+var permisos Permisos
+```
+
+- Se nombran artefactos del dominio, no helpers, getters, wrappers ni tests.
+- Una key por artefacto; las variables que lo acompañan van como `//dicc:var`.
+- La key se escribe una vez y se usa igual en el código, en `dicc.toml`, en bugs y en prompts.
+- La key se anota sobre el símbolo Go que representa el artefacto: `dicc` no indexa
+  archivos de UI, plantillas ni otros lenguajes.
+
 ## Instalación
 
 ### Binario precompilado
@@ -323,163 +370,270 @@ go test ./... -count=1
 ## Instrucción para IA
 
 ```text
-Este proyecto usa `dicc` como diccionario de términos.
+Este proyecto usa `dicc` para nombrar sin ambigüedad sus artefactos importantes:
+ventanas y diálogos, tablas, funciones clave y variables o grupos de variables.
+
+Cada artefacto tiene un nombre estable (key), por ejemplo:
+  GUI.usuarios.dialogos.editar
+
+Antes de tocar código:
+- Si un pedido menciona algo ambiguo ("la ventana emergente", "la tabla",
+  "la variable de sesión"), resolvelo a una key antes de editar:
+    dicc find <término>   → keys candidatas con archivo:línea.
+    dicc get <key>        → ficha completa (desc, variables, notas, deps).
+    dicc path <key>       → solo archivo:línea.
+    dicc ls --toon        → listado compacto de todo el diccionario.
+    dicc keys --tree      → taxonomía del código (sin dicc.toml).
+    dicc status           → estado del proyecto.
+- Probá sinónimos: ventana/diálogo/popup, tabla/listado/grilla.
+- Si hay varios candidatos, preguntá cuál es. No adivines.
+- Si el artefacto no tiene key, proponé un nombre antes de seguir.
+
+Al reportar bugs o pedir cambios, usá la key, no una descripción:
+  "GUI.usuarios.dialogos.editar falla al guardar".
+Un artefacto con mal diseño o mal nombre en el código igual se nombra por su key.
+
+Los comentarios //dicc:* se escriben sobre el símbolo Go que representa el
+artefacto; no se comenta helpers, getters, tests ni código generado.
 
 Flujo de arranque:
   dicc init → dicc keys --tree → completar dicc.toml → dicc check → dicc index
 
-Antes de asumir el significado de un término del dominio:
-- dicc find <término>   → claves coincidentes con archivo:línea del código.
-- dicc get <key>        → ficha completa de una clave.
-- dicc path <key>       → solo archivo:línea.
-- dicc ls --toon        → listado compacto de todo el diccionario.
-- dicc keys --tree      → taxonomía implícita del código (sin dicc.toml).
-- dicc status           → estado del proyecto.
-
-Los comandos de consulta son de solo lectura y no requieren cargar el
-diccionario entero en contexto. Preferí consultar antes que inferir.
+Las consultas son de solo lectura y no requieren cargar el diccionario entero
+en contexto. Preferí consultar antes que inferir.
 ```
 
 ## Prompts para IA
 
-Estos prompts son autocontenidos: no asumen que la otra IA conozca `dicc`.
-Si la otra IA no sabe qué es `dicc`, pegale primero el bloque **Estructuras** y
-después el prompt que corresponda. Si el proyecto no está en el directorio
-actual, agregá `--root <dir>` a los comandos.
+Elegí el prompt según el momento:
 
-### Estructuras que maneja `dicc`
+- **Prompt 0 — opción C**: extrae el criterio de un proyecto que ya existe.
+- **Prompt 1 — normal**: ejecuta ese criterio; usalo después de la opción C.
+- **Prompt 1 — corta**: todo en uno, con un resumen del criterio.
+- **Prompt 2**: las keys existen y solo falta completar `dicc.toml`.
+- **Prompt 3**: hay un bug o un cambio descrito con ambigüedad.
 
-`dicc` extrae un diccionario de términos desde comentarios Go y lo valida
-contra `dicc.toml`.
+Cada prompt explica lo mínimo que necesita. Si la IA no conoce `dicc`, pegá antes
+la **Instrucción para IA**. Si el proyecto no está en el directorio actual, agregá
+`--root <dir>` a los comandos.
 
-#### En el código
+Para un proyecto ya creado: Prompt 0 — opción C → Prompt 1 — normal. La versión
+corta ya incluye el criterio resumido y se usa sola.
 
-Una key es un grupo de comentarios justo antes de una declaración Go:
+### Prompt 0 — opción C: criterio desde el proyecto existente
 
-```go
-//dicc:key DOM.SUB.CORE.ALFA
-//dicc:desc Descripción suficientemente larga
-//dicc:estado hecho
-func ALFA() {}
-```
-
-- `//dicc:key <ID>` abre la ficha.
-- `//dicc:desc <texto>` describe el término.
-- `//dicc:estado <valor>` es opcional.
-- `//dicc:var`, `//dicc:nota`, `//dicc:deps` y `//dicc:asset` enriquecen la ficha.
-- El `ID` tiene forma `DOMINIO.SUBDOMINIO.CONCEPTO.TÉRMINO`.
-- El `ID` debe tener al menos 4 segmentos.
-- Cada segmento cumple `^[A-Za-z][A-Za-z0-9_-]*$`, máximo 64 caracteres.
-
-#### En `dicc.toml`
-
-```toml
-[DOM]
-desc = "Dominio"
-
-[DOM.SUB]
-desc = "Subdominio"
-
-[DOM.SUB.CORE]
-desc = "Concepto"
-```
-
-- Los tres primeros segmentos del `ID` se corresponden con `DOM`, `SUB` y `CORE`.
-- `desc` es obligatorio en los tres niveles.
-- `archivo`, `max_fichas` y `max_lineas` son opcionales solo en el nivel concepto.
-- Las keys del código no se declaran una por una en `dicc.toml`; se declaran los
-  dominios, subdominios y conceptos que las agrupan.
-
-### Prompt A — completar `dicc.toml` cuando ya existen keys
+**Solo extracción**: lee el proyecto, deduce su criterio y devuelve un informe.
+No escribe comentarios ni cambia `dicc.toml`.
 
 ```text
-Actuá como asistente de `dicc` en este proyecto.
+Objetivo: extraer el criterio de nombrado de ESTE proyecto ya creado, en lugar
+de imponer uno genérico. No escribas comentarios ni cambies `dicc.toml`;
+devolveme un informe.
 
-Objetivo: completar o generar `dicc.toml` a partir de las keys que ya existen
-en el código.
+Leé, en este orden:
+1. `dicc keys --tree`, `dicc ls --toon` y `dicc status`: keys, descripciones y
+   estado actual.
+2. `dicc.toml`: dominios, subdominios y conceptos declarados.
+3. README, docs, issues y textos de UI, si existen: cómo llama el proyecto a sus
+   artefactos.
+4. El código Go: símbolos, directivas //dicc:* y módulos.
 
-Reglas:
-- No modifiques el código Go.
-- No inventes keys nuevas.
-- Usá las keys existentes como fuente de verdad.
-- Mantené el formato de `dicc.toml` con dominio, subdominio y concepto.
+Informe:
+A. Convención observada (si hay keys):
+   - idioma y casing de keys y descripciones;
+   - primer segmento que usan (GUI, CORE, API, CLI, ...);
+   - granularidad: una key por pantalla, por flujo, por entidad;
+   - qué se documenta como //dicc:var y qué no;
+   - qué tipo de símbolo recibe key (func, type, var, campo).
 
-Pasos:
-1. Ejecutá `dicc init`.
-2. Ejecutá `dicc keys --tree`.
-3. Analizá las keys detectadas.
-4. Creá o completá `dicc.toml` con:
-   - dominio,
-   - subdominio,
-   - concepto,
-   - `desc`.
-5. Ejecutá `dicc check`.
-6. Corregí D011, D012, D013, D108 y D109 sin tocar el código.
-7. Ejecutá `dicc index`.
-8. Ejecutá `dicc status`.
+B. Criterio para este proyecto, con ejemplos reales (archivo:línea):
+   - GUI: qué pantallas, diálogos, popups, formularios, menús o tablas merecen
+     key; qué botones, campos o acciones van como //dicc:var de la ventana.
+   - CORE: qué funciones, flujos, reglas, entidades, endpoints, jobs o
+     integraciones merecen key; qué helpers, getters y plomería no.
+   - Variables importantes: cuándo llevan key propia.
+   - Variables agrupadas: cuándo una key de grupo y //dicc:var por variable,
+     y dónde se ancla la key (type, var principal, primera var de un bloque).
 
-Seguimiento:
-- Antes de empezar, describí el plan en tres líneas.
-- Después de cada cambio, registrá qué hiciste.
-- Al terminar, entregá:
-  - keys detectadas,
-  - conceptos creados o corregidos,
-  - salida final de `dicc check`,
-  - pendientes.
+C. Reglas reutilizables: 3 a 7 bullets que respondan "¿esto lleva key o no?",
+   listos para pegar en AGENTS.md o pasarle al Prompt 1.
+
+D. Inconsistencias:
+   - keys duplicadas o nombres técnicos en vez del vocabulario del usuario;
+   - artefactos importantes sin key;
+   - keys en helpers o variables que deberían estar agrupadas.
+
+E. Lista propuesta: artefacto, tipo (GUI/CORE/variable/grupo), símbolo
+   (archivo:línea), key propuesta, por qué se menciona, y si va como key o como
+   //dicc:var. Cada candidato debe existir en el código.
+
+Si el proyecto no tiene keys, decí "sin convención previa" y proponé una basada
+en su vocabulario. Si no podés leer README/docs/issues, decilo y usá solo el
+código. Si hay dudas, preguntá antes de proponer.
 ```
 
-### Prompt B — agregar keys cuando el proyecto no las tiene
+### Prompt 1 — versión normal (la IA comenta código)
+
+**Versión normal**: ejecución completa sobre el criterio de la opción C. Usala
+como referencia para escribir las keys.
 
 ```text
-Actuá como asistente de `dicc` en este proyecto.
+Objetivo: que los artefactos importantes del proyecto tengan una key estable,
+para nombrarlos sin ambigüedad al pedir cambios o reportar bugs. No es solo
+para GUI: la misma idea se aplica a comandos, endpoints, jobs, flujos, entidades
+y variables de estado.
 
-Objetivo: detectar conceptos del dominio en el código, agregar las keys
-correspondientes y crear o completar `dicc.toml`.
+Qué hacés:
+1. Ejecutá `dicc init` y `dicc keys --tree` para ver qué está nombrado.
+2. Recorré el código Go y armá una lista de candidatos. Para cada uno:
+   key propuesta, símbolo Go (archivo:línea), descripción de una línea que se
+   entienda sin leer el código y por qué se menciona al hablar del proyecto.
+   Priorizá lo que se toca seguido o genera ambigüedad; no hace falta cubrir todo
+   el proyecto de una vez. Si no sabés cómo llama el usuario a un artefacto,
+   preguntale antes de proponer la key.
+3. Mostrame la lista agrupada por módulo o área y esperá mi confirmación antes
+   de escribir.
+4. Agregá los comentarios y completá `dicc.toml`.
+5. Ejecutá `dicc check`, `dicc index` y `dicc status`.
+
+Criterio:
+Aplicá el criterio que devolvió el Prompt 0 — opción C (o el que esté en
+AGENTS.md). Si no lo tenés, resumí: nombrá lo que una persona mencionaría al
+pedir un cambio o reportar un bug; no comentes helpers, plomería ni código
+generado. Un grupo de variables poco importantes lleva UNA key y cada variable
+va como //dicc:var.
+
+Dónde va el comentario:
+- //dicc:key y //dicc:desc van juntos, justo arriba del símbolo y sin línea
+  en blanco en el medio.
+- //dicc:var también necesita un símbolo abajo; puede compartir el bloque
+  con la key.
+- En var (...), la key va arriba de la primera variable del bloque, no arriba
+  de "var (" (da D006).
+- Si las variables del grupo están dispersas, la key va arriba de la principal
+  y cada //dicc:var lleva la KeyID explícita:
+  //dicc:var DOM.SUB.CONCEPTO.GRUPO <nombre> <desc>.
+- Si hay un type que agrupa las variables, anclá la key ahí.
+
+Formato:
+- Key de al menos 4 segmentos: DOM.SUB.CONCEPTO.TÉRMINO.
+  Ejemplo: GUI.usuarios.dialogos.editar
+- Cada segmento empieza con letra y sigue con letras, números, guion o
+  guion_bajo; máximo 64 caracteres.
+- `dicc.toml`: dominio → subdominio → concepto, con descripción obligatoria.
+  Los tres primeros segmentos de la key son ese dominio, subdominio y concepto;
+  las keys no se declaran una por una.
+
+Ejemplo:
+    //dicc:key GUI.usuarios.dialogos.editar
+    //dicc:desc Diálogo de edición de un usuario existente
+    //dicc:var nombreCampo Campo editable del nombre
+    func abrirDlgEditarUsuario(u Usuario) { ... }
 
 Reglas:
-- Modificá solo comentarios Go y `dicc.toml`.
-- No cambies la lógica del programa.
-- No anotes helpers técnicos ni funciones triviales.
-- Identificá conceptos de negocio, entidades, acciones y reglas del dominio.
-- Cada key debe tener al menos 4 segmentos.
-- Si ya existe una key equivalente, no la dupliques.
-
-Pasos:
-1. Ejecutá `dicc init`.
-2. Ejecutá `dicc keys --tree`.
-3. Analizá el código y detectá símbolos que representen conceptos del dominio.
-4. Agregá `//dicc:key` y `//dicc:desc` justo antes de cada símbolo relevante.
-5. Creá o completá `dicc.toml` con la taxonomía que agrupe esas keys.
-6. Ejecutá `dicc check`.
-7. Corregí D001, D002, D003, D008, D011, D012 y D013.
-8. Ejecutá `dicc index`.
-9. Ejecutá `dicc status`.
-
-Seguimiento:
-- Antes de empezar, describí el plan en tres líneas.
-- Después de cada cambio, registrá:
-  - qué key agregaste,
-  - en qué símbolo,
-  - en qué archivo,
-  - qué concepto le corresponde en `dicc.toml`.
-- Al terminar, entregá:
-  - keys agregadas,
-  - conceptos creados,
-  - salida final de `dicc check`,
-  - pendientes.
+- Modificá solo comentarios Go y `dicc.toml`; no cambies la lógica.
+- Nombrá el artefacto con el vocabulario del usuario, no con el nombre técnico
+  del símbolo; la key debe sobrevivir a un refactor.
+- Reusá conceptos y keys existentes; no dupliques.
+- Si un artefacto tiene mal diseño o mal nombre en el código, igual se nombra.
 ```
 
-### Bloque de seguimiento común
+### Prompt 1 — versión corta (la IA comenta código)
+
+**Versión corta**: el mismo objetivo en menos líneas. Usala en proyectos chicos
+o para una primera pasada rápida.
+
+```text
+Objetivo: que los artefactos importantes del proyecto tengan una key estable
+para nombrarlos sin ambigüedad al pedir cambios o reportar bugs. No es solo
+para GUI.
+
+Qué hacés:
+1. Ejecutá `dicc init` y `dicc keys --tree` para ver qué está nombrado.
+2. Recorré el código Go y proponeme una lista: key, símbolo (archivo:línea),
+   descripción de una línea y por qué se menciona al hablar del proyecto.
+   No hace falta cubrir todo; priorizá lo que se toca seguido o genera ambigüedad.
+3. Esperá mi confirmación antes de escribir.
+4. Agregá //dicc:key + //dicc:desc sobre cada símbolo y completá `dicc.toml`.
+5. Ejecutá `dicc check`, `dicc index` y `dicc status`.
+
+Qué comenta:
+Nombrá lo que una persona mencionaría al pedir un cambio o reportar un bug:
+pantallas, diálogos, tablas, comandos, endpoints, jobs, flujos, entidades,
+variables de estado. La key va sobre el símbolo que mejor represente el artefacto
+(func, type, var o handler); si no hay uno solo, usá el principal.
+Un grupo de variables poco importantes usa UNA key y cada variable va como
+//dicc:var; no recibe key individual.
+No comentes helpers, getters, plomería técnica, código generado ni vendor.
+
+Formato:
+- Key de al menos 4 segmentos: DOM.SUB.CONCEPTO.TÉRMINO.
+- Cada segmento: letra inicial, luego letras/números/guion/guion_bajo; máximo 64.
+- Los tres primeros segmentos son dominio, subdominio y concepto; las keys no se
+  declaran una por una en `dicc.toml`.
+- //dicc:key y //dicc:desc van juntos, justo arriba del símbolo, sin línea en
+  blanco en el medio.
+- En var (...), la key va arriba de la primera variable, no de "var (".
+- //dicc:var de variables dispersas: //dicc:var KEY.DEL.GRUPO <nombre> <desc>.
+
+Reglas:
+- Modificá solo comentarios Go y `dicc.toml`; no cambies la lógica.
+- Nombrá con el vocabulario del usuario; la key debe sobrevivir a un refactor.
+- Reusá conceptos y keys existentes; no dupliques.
+- Si un artefacto tiene mal diseño o mal nombre en el código, igual se nombra.
+```
+
+### Prompt 2 — completar la taxonomía (la IA no comenta código)
+
+```text
+Objetivo: que todas las keys que ya existen en el código tengan su lugar en
+`dicc.toml`, sin tocar los comentarios.
+
+Qué hacés:
+1. Ejecutá `dicc keys --tree` y `dicc status`.
+2. Agrupá las keys por dominio → subdominio → concepto: los tres primeros
+   segmentos de cada key ya indican el grupo.
+3. Escribí solo `dicc.toml`, con descripción en los tres niveles.
+4. Ejecutá `dicc check` y corregí lo que reporte. Después `dicc index` y
+   `dicc status`.
+
+Qué NO hacés:
+- No agregás, quitás ni renombrás `//dicc:*` en el código.
+- No inventás keys para símbolos que no las tienen.
+- No cambiás código Go.
+
+Si una key no encaja en ningún concepto, no la fuerces: reportala.
+```
+
+### Prompt 3 — ubicar un bug o un cambio (la IA usa los nombres)
+
+```text
+Objetivo: saber exactamente qué artefacto toca este pedido antes de editar:
+"<pegá el bug o el cambio>"
+
+Qué hacés:
+1. Marcá los términos ambiguos: "la ventana emergente", "la tabla", "el botón".
+2. Buscá la key: `dicc find <término>`; probá sinónimos. Si no aparece,
+   `dicc ls --toon` muestra el diccionario completo.
+3. Si hay varios candidatos, mostralos con su descripción y preguntame cuál es.
+4. Si no hay key, decime qué artefacto es, su archivo:línea, y proponeme una key.
+   Si lo confirmo, agregala como //dicc:key + //dicc:desc sobre el símbolo.
+5. Leé el archivo:línea de la key confirmada y recién ahí proponé el cambio.
+
+Nombrá el artefacto por su key en todo momento:
+  "GUI.usuarios.dialogos.editar falla al guardar",
+no "la ventana emergente falla".
+```
+
+### Seguimiento común
 
 ```text
 Antes de terminar, verificá y reportá:
+1. Qué artefactos nombraste o actualizaste y con qué key.
+2. Qué símbolos recibieron //dicc:key, //dicc:desc o //dicc:var.
+3. Qué partes de `dicc.toml` cambiaste.
+4. Resultado de `dicc check` (sin errores) y de `dicc index`.
+5. Qué quedó pendiente y por qué.
 
-1. Comandos ejecutados y su resultado.
-2. Keys creadas, modificadas o reutilizadas.
-3. Cambios en `dicc.toml`.
-4. Diagnósticos finales de `dicc check`.
-5. Si `dicc index` generó o actualizó documentación.
-6. Qué quedó pendiente y por qué.
-
-No des por terminado el trabajo si `dicc check` sigue con errores.
+No des el trabajo por terminado si `dicc check` sigue con errores.
 ```
