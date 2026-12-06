@@ -1,8 +1,8 @@
 # Explorador visual para dicc — documento de idea
 
 Fecha: 2026-12-05  
-Estado: **idea de producto**, no plan de implementación  
-Alcance: únicamente la futura “vista navegable” de dicc. No modifica el CLI actual.
+Estado: **aprobada** (2026-12-05). Plan de desarrollo: [`dicc-explorador-visual-plan.md`](dicc-explorador-visual-plan.md)  
+Alcance: únicamente la vista navegable de dicc, como subcomando de solo lectura. No modifica el resto del CLI.
 
 ## 1. Problema que quiere resolver
 
@@ -170,6 +170,8 @@ El `Plan de desarrollo de dicc.md`, §14.1, actualmente prohíbe implementar `wa
 
 Por lo tanto, esta idea **no debe implementarse sin una decisión explícita de producto** que revise esa restricción. Documentarla no cambia el alcance actual del proyecto.
 
+**Decisión (2026-12-05):** aprobada como subcomando de solo lectura `dicc explore`, integrado en el mismo binario y limitado a loopback. La revisión acotada de §14.1 y el plan de fases están en [`dicc-explorador-visual-plan.md`](dicc-explorador-visual-plan.md).
+
 ## 10. Decisiones pendientes
 
 1. ¿Web local, desktop o sitio estático?
@@ -179,6 +181,8 @@ Por lo tanto, esta idea **no debe implementarse sin una decisión explícita de 
 5. ¿Qué debe mostrar cuando el proyecto tiene errores de validación o está desactualizado?
 6. ¿Se acepta JavaScript propio mínimo o se busca una interfaz sin JavaScript?
 7. ¿El explorador forma parte del binario `dicc` o será un ejecutable separado?
+
+**Resueltas el 2026-12-05:** web local en Go, público local, filtros de taxonomía y estado, modelo en vivo sin cache, aviso de diagnósticos, JavaScript vanilla mínimo y mismo binario. El detalle está en [`dicc-explorador-visual-plan.md`](dicc-explorador-visual-plan.md).
 
 ## 11. Criterios para validar la idea antes de comprometer desarrollo
 

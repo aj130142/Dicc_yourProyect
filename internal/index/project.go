@@ -139,6 +139,11 @@ func Project(p *ProjectModel, t *Taxonomy) (map[string]string, []Diagnostic) {
 	return generated, diags
 }
 
+// IsGeneratedDoc informa si el contenido tiene el marcador de archivo generado por dicc.
+func IsGeneratedDoc(data []byte) bool {
+	return bytes.Contains(data, []byte(generatedMarker))
+}
+
 // FindOrphans recorre dicc/ y reporta los .md autogenerados por dicc que no están en
 // generated. Los .md manuales (sin el marcador) se ignoran. Solo lectura.
 func FindOrphans(root string, generated map[string]string) []Diagnostic {
@@ -173,7 +178,7 @@ func FindOrphans(root string, generated map[string]string) []Diagnostic {
 		}
 		data, err := io.ReadAll(io.LimitReader(f, maxOrphanHead))
 		f.Close()
-		if err != nil || !bytes.Contains(data, []byte(generatedMarker)) {
+		if err != nil || !IsGeneratedDoc(data) {
 			return nil
 		}
 		huerfanos = append(huerfanos, rel)

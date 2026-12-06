@@ -1,14 +1,16 @@
-# dicc 1.0
+# dicc
 
 `dicc` es una CLI en Go que extrae un **diccionario de términos** desde directivas
-`//dicc:*` en el código, lo valida contra una taxonomía declarada en `dicc.toml`, genera
-markdown en `dicc/` para humanos y responde consultas puntuales para IA y diagnóstico.
+`//dicc:*` en el código, lo valida contra una taxonomía declarada en `dicc.toml` y lo
+consulta desde la terminal o desde un **explorador visual local**. La generación de
+markdown en `dicc/` se mantiene como salida legacy.
 
 ## Problema que resuelve
 
 El significado de los términos del dominio queda disperso en conversaciones, documentos y
-código. `dicc` mantiene ese vocabulario cerca del símbolo al que pertenece y genera una vista
-navegable sin que la IA tenga que cargar todo el diccionario en contexto.
+código. `dicc` mantiene ese vocabulario cerca del símbolo al que pertenece y lo expone en una
+vista navegable sin que la IA tenga que cargar todo el diccionario en contexto.
+`dicc explore` abre esa vista en el navegador, sin depender de los archivos Markdown.
 
 ## Enfoque: nombres para lo que se discute
 
@@ -94,7 +96,8 @@ dicc init                 # crea dicc.toml si no existe
 dicc keys --tree          # muestra la taxonomía implícita del código
 # editar dicc.toml con las claves y sus desc
 dicc check                # valida el proyecto
-dicc index                # genera dicc/
+dicc explore              # abre el explorador visual local
+dicc index                # opcional/legacy: genera dicc/
 dicc status               # estado del proyecto
 ```
 
@@ -213,7 +216,8 @@ indentadas dos espacios y el resumen `<e> errores, <w> warnings`. El `<archivo>`
 ```text
 dicc init   [--root <dir>]
 dicc check  [--no-cache] [--root <dir>]
-dicc index  [--no-cache] [--root <dir>]
+dicc index  [--no-cache] [--root <dir>]     # legacy/opcional
+dicc explore [--port N] [--root <dir>]
 dicc ls     [--json|--toon|--plain] [--root <dir>]
 dicc find   <texto> [--limit N] [--json|--toon|--plain] [--root <dir>]
 dicc get    <key>   [--json|--plain] [--root <dir>]
@@ -226,6 +230,11 @@ dicc version
 
 - `help`/`-h`/`--help` imprime la ayuda (exit `0`); `version`/`--version` imprime la
   versión (exit `0`).
+
+- `explore` abre el explorador visual en `127.0.0.1`; `--port` default `8765` y `--port 0`
+  elige un puerto libre. No escribe archivos ni necesita Node.js.
+- `index` sigue disponible para generar `dicc/`, pero es legacy/opcional: el explorador no
+  depende de esos Markdown.
 
 - `--root` default `.`; acepta `--root <dir>` y `--root=<dir>`; flags antes o después de
   posicionales; el comando va primero.
@@ -356,6 +365,25 @@ Estado: OPERATIVO
 
 `get` en formato plano muestra el bloque de la sección anterior; `--json` devuelve los mismos
 campos en JSON. Usá `--root <dir>` si el proyecto no está en el directorio actual.
+
+## Explorador visual
+
+```bash
+dicc explore [--port N] [--root <dir>]
+```
+
+Abre una interfaz local en `http://127.0.0.1:8765` (o el puerto elegido) para recorrer la
+taxonomía, buscar por key o descripción, filtrar por estado, abrir fichas, seguir dependencias
+y ver el origen `archivo:línea`.
+
+- Es de solo lectura: no modifica código, `dicc.toml`, `dicc/` ni `.dicc-cache/`.
+- Trabaja con el modelo vivo del proyecto; no usa los Markdown como fuente.
+- El botón ⟳ recarga los datos. Los cambios en el código, `dicc.toml` o `dicc/` se ven al
+  recargar; no hay watch en esta versión.
+- Solo escucha en loopback. Para entrar desde otra máquina usá un túnel SSH:
+  `ssh -N -L 8765:127.0.0.1:8765 usuario@maquina`.
+- Con `--port 0` el sistema elige un puerto libre y la URL se imprime al arrancar.
+- `dicc index` sigue generando `dicc/` como salida legacy para publicación o lectura directa.
 
 ## Cache
 

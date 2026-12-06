@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>dicc — Explorador</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#/">dicc</a>
+    <button id="back" class="secondary small" type="button" aria-label="Atrás" title="Atrás">←</button>
+    <button id="forward" class="secondary small" type="button" aria-label="Adelante" title="Adelante">→</button>
+    <div class="search">
+      <input id="search" type="search" placeholder="Buscar por key o descripción…"
+             autocomplete="off" spellcheck="false" aria-label="Buscar por key o descripción">
+      <kbd aria-hidden="true">/</kbd>
+    </div>
+    <select id="estado" aria-label="Filtrar por estado"></select>
+    <button id="clear" class="secondary" type="button" hidden>Limpiar</button>
+    <button id="reload" class="secondary small" type="button" aria-label="Recargar datos" title="Recargar datos">⟳</button>
+  </header>
+
+  <div id="banner" class="banner" hidden></div>
+
+  <main id="layout">
+    <aside id="sidebar" class="panel" aria-label="Árbol y navegación"></aside>
+    <section id="content" class="panel" aria-live="polite"></section>
+    <aside id="context" class="panel" aria-label="Contexto"></aside>
+  </main>
+
+  <noscript>
+    <p class="noscript">Este explorador necesita JavaScript para funcionar.</p>
+  </noscript>
+</body>
+</html>

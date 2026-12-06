@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/aj130142/Dicc_yourProyect/internal/explore"
 	"github.com/aj130142/Dicc_yourProyect/internal/index"
 )
 
@@ -17,6 +18,7 @@ type options struct {
 	format  string
 	tree    bool
 	limit   int
+	port    int
 }
 
 // Version la fija main con el tag del release.
@@ -49,7 +51,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	switch command {
-	case "init", "check", "index", "ls", "find", "get", "path", "keys", "status":
+	case "init", "check", "index", "explore", "ls", "find", "get", "path", "keys", "status":
 	default:
 		fmt.Fprintf(stderr, "dicc: comando desconocido %q\n", command)
 		usage(stderr)
@@ -63,7 +65,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	switch command {
-	case "init", "check", "index", "ls", "keys", "status":
+	case "init", "check", "index", "explore", "ls", "keys", "status":
 		if len(positionals) > 0 {
 			fmt.Fprintf(stderr, "dicc: argumento inesperado %q\n", positionals[0])
 			usage(stderr)
@@ -104,6 +106,12 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runCheck(opts.root, opts.noCache, stdout, stderr)
 	case "index":
 		return runIndex(opts.root, opts.noCache, stdout, stderr)
+	case "explore":
+		port := opts.port
+		if port < 0 {
+			port = explore.DefaultPort
+		}
+		return runExplore(opts.root, port, stdout, stderr)
 	case "ls":
 		return runLs(opts.root, opts.format, stdout, stderr)
 	case "find":
@@ -120,7 +128,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 }
 
 func parseFlags(command string, args []string) (options, []string, error) {
-	opts := options{root: "."}
+	opts := options{root: ".", port: -1}
 	var positionals []string
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
@@ -165,6 +173,19 @@ func parseFlags(command string, args []string) (options, []string, error) {
 				return opts, positionals, fmt.Errorf("flag --limit requiere un entero positivo")
 			}
 			opts.limit = n
+		case arg == "--port":
+			if command != "explore" {
+				return opts, positionals, fmt.Errorf("flag --port no válido para %s", command)
+			}
+			if i+1 >= len(args) {
+				return opts, positionals, fmt.Errorf("flag --port requiere valor")
+			}
+			i++
+			n, err := strconv.Atoi(args[i])
+			if err != nil || n < 0 || n > 65535 {
+				return opts, positionals, fmt.Errorf("flag --port requiere un entero entre 0 y 65535")
+			}
+			opts.port = n
 		case strings.HasPrefix(arg, "-"):
 			return opts, positionals, fmt.Errorf("flag desconocido %q", arg)
 		default:
@@ -227,7 +248,8 @@ func usage(w io.Writer) {
 	fmt.Fprintln(w, "Commands:")
 	fmt.Fprintln(w, "  init   crea dicc.toml")
 	fmt.Fprintln(w, "  check  valida el proyecto")
-	fmt.Fprintln(w, "  index  valida y escribe dicc/")
+	fmt.Fprintln(w, "  index  valida y escribe dicc/ (legacy, opcional)")
+	fmt.Fprintln(w, "  explore abre el explorador visual local")
 	fmt.Fprintln(w, "  ls     lista compacta de claves")
 	fmt.Fprintln(w, "  find   busca por texto en id/desc")
 	fmt.Fprintln(w, "  get    ficha completa de una key")
@@ -245,6 +267,7 @@ func usage(w io.Writer) {
 	fmt.Fprintln(w, "  --toon        salida TOON (solo ls/find)")
 	fmt.Fprintln(w, "  --tree        árbol de prefijos (solo keys)")
 	fmt.Fprintln(w, "  --limit <n>   máximo de resultados (solo find)")
+	fmt.Fprintln(w, "  --port <n>    puerto loopback del explorador (solo explore; 0 = libre)")
 }
 
 // joinRoot devuelve la ruta relativa a la raíz con separadores de la plataforma.

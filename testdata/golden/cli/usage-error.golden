@@ -7,7 +7,8 @@ Usage: dicc <command> [flags]
 Commands:
   init   crea dicc.toml
   check  valida el proyecto
-  index  valida y escribe dicc/
+  index  valida y escribe dicc/ (legacy, opcional)
+  explore abre el explorador visual local
   ls     lista compacta de claves
   find   busca por texto en id/desc
   get    ficha completa de una key
@@ -25,3 +26,4 @@ Flags:
   --toon        salida TOON (solo ls/find)
   --tree        árbol de prefijos (solo keys)
   --limit <n>   máximo de resultados (solo find)
+  --port <n>    puerto loopback del explorador (solo explore; 0 = libre)
