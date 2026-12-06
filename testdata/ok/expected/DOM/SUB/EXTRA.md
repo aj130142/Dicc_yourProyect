@@ -6,7 +6,7 @@
 
 Descripción suficientemente larga para AUX1
 
-- **Origen:** aux.go → AUX1
+- **Origen:** extra.go → AUX1
 
 ### Variables
 
@@ -20,7 +20,7 @@ Descripción suficientemente larga para AUX1
 
 Descripción suficientemente larga para AUX2
 
-- **Origen:** aux.go → AUX2
+- **Origen:** extra.go → AUX2
 
 ---
 
@@ -28,6 +28,6 @@ Descripción suficientemente larga para AUX2
 
 Descripción suficientemente larga para AUX3
 
-- **Origen:** aux.go → AUX3
+- **Origen:** extra.go → AUX3
 
 ---
