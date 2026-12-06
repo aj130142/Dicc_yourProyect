@@ -167,6 +167,17 @@ func TestAggregateD106(t *testing.T) {
 	}
 }
 
+func TestAggregateSinDepsSinD106(t *testing.T) {
+	keys := make([]Key, 1000)
+	for i := range keys {
+		keys[i] = aggKey("K"+strconv.Itoa(i), "a.go", i+1)
+	}
+	_, diags := runAggregate(t, aggFile("a.go", keys, nil, nil))
+	if len(diags) != 0 {
+		t.Fatalf("diagnósticos = %v, quería ninguno", diags)
+	}
+}
+
 func TestAggregateD106MultiplesComponentes(t *testing.T) {
 	f := aggFile("a.go", []Key{
 		aggKey("A", "a.go", 1, "B"),

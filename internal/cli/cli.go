@@ -5,9 +5,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
-	"dicc/internal/index"
+	"github.com/aj130142/Dicc_yourProyect/internal/index"
 )
 
 type options struct {
@@ -15,7 +16,11 @@ type options struct {
 	noCache bool
 	format  string
 	tree    bool
+	limit   int
 }
+
+// Version la fija main con el tag del release.
+var Version = "dev"
 
 // Run ejecuta la CLI y devuelve el exit code.
 func Run(args []string, stdout, stderr io.Writer) int {
@@ -25,6 +30,24 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	}
 
 	command := args[0]
+	switch command {
+	case "help", "-h", "--help":
+		if len(args) > 1 {
+			fmt.Fprintf(stderr, "dicc: argumento inesperado %q\n", args[1])
+			usage(stderr)
+			return 2
+		}
+		usage(stdout)
+		return 0
+	case "version", "--version":
+		if len(args) > 1 {
+			fmt.Fprintf(stderr, "dicc: argumento inesperado %q\n", args[1])
+			usage(stderr)
+			return 2
+		}
+		fmt.Fprintf(stdout, "dicc %s\n", Version)
+		return 0
+	}
 	switch command {
 	case "init", "check", "index", "ls", "find", "get", "path", "keys", "status":
 	default:
@@ -84,7 +107,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	case "ls":
 		return runLs(opts.root, opts.format, stdout, stderr)
 	case "find":
-		return runFind(opts.root, positionals[0], opts.format, stdout, stderr)
+		return runFind(opts.root, positionals[0], opts.format, opts.limit, stdout, stderr)
 	case "get":
 		return runGet(opts.root, positionals[0], opts.format, stdout, stderr)
 	case "path":
@@ -129,6 +152,19 @@ func parseFlags(command string, args []string) (options, []string, error) {
 				return opts, positionals, fmt.Errorf("flag --tree no válido para %s", command)
 			}
 			opts.tree = true
+		case arg == "--limit":
+			if command != "find" {
+				return opts, positionals, fmt.Errorf("flag --limit no válido para %s", command)
+			}
+			if i+1 >= len(args) {
+				return opts, positionals, fmt.Errorf("flag --limit requiere valor")
+			}
+			i++
+			n, err := strconv.Atoi(args[i])
+			if err != nil || n <= 0 {
+				return opts, positionals, fmt.Errorf("flag --limit requiere un entero positivo")
+			}
+			opts.limit = n
 		case strings.HasPrefix(arg, "-"):
 			return opts, positionals, fmt.Errorf("flag desconocido %q", arg)
 		default:
@@ -198,6 +234,8 @@ func usage(w io.Writer) {
 	fmt.Fprintln(w, "  path   archivo:línea de una key")
 	fmt.Fprintln(w, "  keys   lista de claves y origen")
 	fmt.Fprintln(w, "  status estado del proyecto")
+	fmt.Fprintln(w, "  help    muestra esta ayuda")
+	fmt.Fprintln(w, "  version muestra la versión")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Flags:")
 	fmt.Fprintln(w, "  --root <dir>  raíz del proyecto (default \".\")")
@@ -206,6 +244,7 @@ func usage(w io.Writer) {
 	fmt.Fprintln(w, "  --json        salida JSON (ls/find/get/keys/status)")
 	fmt.Fprintln(w, "  --toon        salida TOON (solo ls/find)")
 	fmt.Fprintln(w, "  --tree        árbol de prefijos (solo keys)")
+	fmt.Fprintln(w, "  --limit <n>   máximo de resultados (solo find)")
 }
 
 // joinRoot devuelve la ruta relativa a la raíz con separadores de la plataforma.

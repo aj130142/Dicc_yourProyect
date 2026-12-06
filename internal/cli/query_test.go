@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"dicc/internal/index"
+	"github.com/aj130142/Dicc_yourProyect/internal/index"
 )
 
 func cliQueryRoot(t *testing.T) string {

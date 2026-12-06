@@ -88,6 +88,37 @@ const srcErrKey = `package main
 func X() {}
 `
 
+func TestLoadParaleloDeterminista(t *testing.T) {
+	root := t.TempDir()
+	files := map[string]string{
+		"dicc.toml": taxErrCore,
+	}
+	for i := 0; i < minParallelFiles; i++ {
+		files[fmt.Sprintf("src/f%03d.go", i)] = fmt.Sprintf(
+			"package main\n\n//dicc:key DOM.SUB.CORE.K%03d\n//dicc:desc Descripcion suficientemente larga %03d\nfunc F%03d() {}\n",
+			i, i, i)
+	}
+	escribirArchivos(t, root, files)
+
+	r1, err := Load(root, Options{NoCache: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r1.Project.Keys) != minParallelFiles {
+		t.Fatalf("claves = %d, quería %d", len(r1.Project.Keys), minParallelFiles)
+	}
+	r2, err := Load(root, Options{NoCache: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(r1.Project.Keys, r2.Project.Keys) {
+		t.Fatal("el parseo paralelo no es determinista")
+	}
+	if !reflect.DeepEqual(r1.Diagnostics, r2.Diagnostics) {
+		t.Fatal("diagnósticos no deterministas")
+	}
+}
+
 func TestErrores(t *testing.T) {
 	base := filepath.Join("..", "..", "testdata", "errores")
 	ents, err := os.ReadDir(base)

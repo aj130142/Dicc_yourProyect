@@ -3,50 +3,50 @@ package index
 // Origin describe dónde nace un elemento: archivo relativo a la raíz,
 // símbolo Go asociado y línea de ese símbolo (o de la directiva si no hay símbolo).
 type Origin struct {
-	File   string
-	Symbol string
-	Line   int
+	File   string `json:"file,omitempty"`
+	Symbol string `json:"symbol,omitempty"`
+	Line   int    `json:"line,omitempty"`
 }
 
 // Key es una ficha declarada con //dicc:key.
 type Key struct {
-	ID     string
-	Desc   string
-	Estado string
-	Fase   string
-	Notas  []string
-	Deps   []string
-	Assets []string
-	Origin Origin
+	ID     string   `json:"id"`
+	Desc   string   `json:"desc,omitempty"`
+	Estado string   `json:"estado,omitempty"`
+	Fase   string   `json:"fase,omitempty"`
+	Notas  []string `json:"notas,omitempty"`
+	Deps   []string `json:"deps,omitempty"`
+	Assets []string `json:"assets,omitempty"`
+	Origin Origin   `json:"origin"`
 }
 
 // Var es una variable declarada con //dicc:var.
 type Var struct {
-	KeyID  string
-	Name   string
-	Desc   string
-	Origin Origin
+	KeyID  string `json:"key_id"`
+	Name   string `json:"name"`
+	Desc   string `json:"desc,omitempty"`
+	Origin Origin `json:"origin"`
 }
 
 // Asset es un archivo referenciado con //dicc:asset.
 type Asset struct {
-	Path     string
-	KeyID    string
-	Embedded bool
-	Origin   Origin
+	Path     string `json:"path"`
+	KeyID    string `json:"key_id"`
+	Embedded bool   `json:"embedded,omitempty"`
+	Origin   Origin `json:"origin"`
 }
 
 // FileModel es el resultado cacheable de parsear un archivo .go.
 type FileModel struct {
-	Path        string
-	Hash        string
-	MTime       int64
-	Size        int64
-	Directives  int
-	Keys        []Key
-	Vars        []Var
-	Assets      []Asset
-	Diagnostics []Diagnostic
+	Path        string       `json:"path"`
+	Hash        string       `json:"hash"`
+	MTime       int64        `json:"mtime"`
+	Size        int64        `json:"size"`
+	Directives  int          `json:"directives,omitempty"`
+	Keys        []Key        `json:"keys,omitempty"`
+	Vars        []Var        `json:"vars,omitempty"`
+	Assets      []Asset      `json:"assets,omitempty"`
+	Diagnostics []Diagnostic `json:"diagnostics,omitempty"`
 }
 
 // ProjectModel agrega todos los archivos parseados.

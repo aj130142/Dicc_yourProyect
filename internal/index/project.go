@@ -3,6 +3,7 @@ package index
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -17,6 +18,9 @@ const (
 	maxRuta             = 200
 
 	generatedMarker = "<!-- autogenerado por dicc; no editar a mano -->"
+	// shortcut: el marcador está en la línea 3; 64 KiB cubre cualquier desc realista.
+	// Si se admiten títulos mayores, leer las primeras líneas en vez de un límite fijo.
+	maxOrphanHead = 64 << 10
 )
 
 // Project devuelve las rutas de dicc/ y su contenido. No escribe nada.
@@ -88,10 +92,7 @@ func Project(p *ProjectModel, t *Taxonomy) (map[string]string, []Diagnostic) {
 			maxLineas = maxLineasPorDefecto
 		}
 
-		unico := renderKeys(titulo, keys, varsPorKey)
-		excede := len(keys) > maxFichas || strings.Count(unico, "\n") > maxLineas
-
-		if excede && todasCincoOMas(keys) {
+		partir := func() {
 			partes := map[string][]*Key{}
 			for _, k := range keys {
 				seg4 := strings.Split(k.ID, ".")[3]
@@ -107,6 +108,18 @@ func Project(p *ProjectModel, t *Taxonomy) (map[string]string, []Diagnostic) {
 				contenido := renderKeys(titulo+"  — "+s, partes[s], varsPorKey)
 				add(ruta, contenido)
 			}
+		}
+
+		// Si max_fichas ya obliga a partir, evitar renderizar el archivo único.
+		if len(keys) > maxFichas && todasCincoOMas(keys) {
+			partir()
+			continue
+		}
+
+		unico := renderKeys(titulo, keys, varsPorKey)
+		excede := len(keys) > maxFichas || strings.Count(unico, "\n") > maxLineas
+		if excede && todasCincoOMas(keys) {
+			partir()
 			continue
 		}
 		if excede {
@@ -154,7 +167,12 @@ func FindOrphans(root string, generated map[string]string) []Diagnostic {
 		if _, ok := generated[rel]; ok {
 			return nil
 		}
-		data, err := os.ReadFile(p)
+		f, err := os.Open(p)
+		if err != nil {
+			return nil
+		}
+		data, err := io.ReadAll(io.LimitReader(f, maxOrphanHead))
+		f.Close()
 		if err != nil || !bytes.Contains(data, []byte(generatedMarker)) {
 			return nil
 		}
@@ -177,6 +195,11 @@ func FindOrphans(root string, generated map[string]string) []Diagnostic {
 
 func renderKeys(titulo string, keys []*Key, varsPorKey map[string][]Var) string {
 	var b strings.Builder
+	tam := len(titulo) + 64
+	for _, k := range keys {
+		tam += len(k.ID) + len(k.Desc) + 48
+	}
+	b.Grow(tam)
 	fmt.Fprintf(&b, "# %s\n\n", titulo)
 	b.WriteString(generatedMarker + "\n\n")
 	for _, k := range keys {
@@ -219,7 +242,8 @@ func renderKeys(titulo string, keys []*Key, varsPorKey map[string][]Var) string 
 }
 
 func escaparCelda(s string) string {
-	return strings.ReplaceAll(s, "|", "\\|")
+	s = strings.ReplaceAll(s, `\`, `\\`)
+	return strings.ReplaceAll(s, "|", `\|`)
 }
 
 func todasCincoOMas(keys []*Key) bool {

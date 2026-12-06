@@ -69,8 +69,6 @@ type parseState struct {
 // ParseFile lee y parsea un .go. El error es solo de lectura/stat; el resto
 // del resultado viaja en FileModel.Diagnostics.
 func ParseFile(absPath, relPath string) (*FileModel, error) {
-	fm := &FileModel{Path: relPath}
-
 	src, err := os.ReadFile(absPath)
 	if err != nil {
 		return nil, err
@@ -79,13 +77,35 @@ func ParseFile(absPath, relPath string) (*FileModel, error) {
 	if err != nil {
 		return nil, err
 	}
+	return parseFile(absPath, relPath, fi, src)
+}
+
+// parseFile usa el stat y el contenido ya obtenidos por el llamador. Si alguno
+// falta, lo obtiene. Evita la segunda lectura/stat del pipeline.
+func parseFile(absPath, relPath string, fi os.FileInfo, src []byte) (*FileModel, error) {
+	if src == nil {
+		var err error
+		src, err = os.ReadFile(absPath)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if fi == nil {
+		var err error
+		fi, err = os.Stat(absPath)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	fm := &FileModel{Path: relPath}
 	sum := sha256.Sum256(src)
 	fm.Hash = hex.EncodeToString(sum[:])
 	fm.MTime = fi.ModTime().UnixNano()
 	fm.Size = fi.Size()
 
 	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, relPath, src, parser.ParseComments)
+	file, err := parser.ParseFile(fset, relPath, src, parser.ParseComments|parser.SkipObjectResolution)
 	lineOf := func(p token.Pos) int { return fset.PositionFor(p, false).Line }
 	if err != nil {
 		line := 0

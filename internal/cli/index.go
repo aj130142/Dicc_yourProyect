@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"sort"
 
-	"dicc/internal/index"
+	"github.com/aj130142/Dicc_yourProyect/internal/index"
 )
 
 func runIndex(root string, noCache bool, stdout, stderr io.Writer) int {

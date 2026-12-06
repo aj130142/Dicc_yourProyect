@@ -22,12 +22,12 @@ func (s Severity) String() string {
 
 // Diagnostic es el reporte de una regla violada. Fix queda reservado y vacío en v1.
 type Diagnostic struct {
-	Code     string
-	Severity Severity
-	File     string
-	Line     int
-	Message  string
-	Fix      string
+	Code     string   `json:"code"`
+	Severity Severity `json:"severity"`
+	File     string   `json:"file,omitempty"`
+	Line     int      `json:"line,omitempty"`
+	Message  string   `json:"message"`
+	Fix      string   `json:"fix,omitempty"`
 }
 
 func HasErrors(ds []Diagnostic) bool {

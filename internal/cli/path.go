@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"io"
 
-	"dicc/internal/index"
+	"github.com/aj130142/Dicc_yourProyect/internal/index"
 )
 
 func runPath(root, key string, stdout, stderr io.Writer) int {

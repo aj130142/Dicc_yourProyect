@@ -22,7 +22,7 @@ jobs:
           for os in linux darwin windows; do
             for arch in amd64 arm64; do
               ext=""; [ "$os" = windows ] && ext=".exe"
-              CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w" \
+              CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=$GITHUB_REF_NAME" \
                 -o "dist/dicc_${os}_${arch}${ext}" ./cmd/dicc
             done
           done

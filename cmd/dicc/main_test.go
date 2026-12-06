@@ -80,6 +80,23 @@ func TestMainBinarySinArgs(t *testing.T) {
 	}
 }
 
+func TestMainBinaryHelpVersion(t *testing.T) {
+	bin := diccBinary(t)
+	for _, arg := range []string{"help", "-h", "--help"} {
+		code, out, errOut := ejecutar(t, bin, arg)
+		if code != 0 || !strings.Contains(out, "Usage: dicc") || errOut != "" {
+			t.Fatalf("%s: code=%d out=%q err=%q", arg, code, out, errOut)
+		}
+	}
+	for _, arg := range []string{"version", "--version"} {
+		code, out, errOut := ejecutar(t, bin, arg)
+		campos := strings.Fields(out)
+		if code != 0 || len(campos) != 2 || campos[0] != "dicc" || campos[1] == "" || errOut != "" {
+			t.Fatalf("%s: code=%d out=%q err=%q", arg, code, out, errOut)
+		}
+	}
+}
+
 func TestMainBinaryFlujoCompleto(t *testing.T) {
 	bin := diccBinary(t)
 	root := t.TempDir()

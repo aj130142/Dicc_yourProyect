@@ -19,6 +19,20 @@ func modConcept(t *Taxonomy, dom, sub, con string, fn func(*Concepto)) {
 	t.Dominios[dom] = d
 }
 
+func TestEscaparCelda(t *testing.T) {
+	casos := []struct{ in, want string }{
+		{"v|1", `v\|1`},
+		{"desc | pipe", `desc \| pipe`},
+		{`a\b`, `a\\b`},
+		{`a\|b`, `a\\\|b`},
+	}
+	for _, c := range casos {
+		if got := escaparCelda(c.in); got != c.want {
+			t.Errorf("escaparCelda(%q) = %q, quería %q", c.in, got, c.want)
+		}
+	}
+}
+
 func TestProjectRenderCompleto(t *testing.T) {
 	tax := taxCon("DOM.SUB.CON")
 	modConcept(tax, "DOM", "SUB", "CON", func(c *Concepto) {
@@ -364,6 +378,7 @@ func TestFindOrphans(t *testing.T) {
 	escribir("dicc/huerfano.md", generatedMarker+"\nh")
 	escribir("dicc/sub/huerfano2.md", generatedMarker+"\nh2")
 	escribir("dicc/manual.md", "documento escrito a mano")
+	escribir("dicc/manual-grande.md", strings.Repeat("x", 70<<10))
 	escribir("dicc/notas.txt", "n")
 
 	generated := map[string]string{"dicc/generado.md": "gen"}

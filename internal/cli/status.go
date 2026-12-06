@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"dicc/internal/index"
+	"github.com/aj130142/Dicc_yourProyect/internal/index"
 )
 
 type statusToml struct {

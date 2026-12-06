@@ -1,6 +1,7 @@
 package index
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -272,6 +273,69 @@ func TestCachePrimeraYSegunda(t *testing.T) {
 	}
 	if len(r2.Project.Keys) != 1 {
 		t.Errorf("keys = %d", len(r2.Project.Keys))
+	}
+}
+
+func TestCacheNoReescribeSinCambios(t *testing.T) {
+	root := copiarProyectoCache(t)
+	viejos := time.Now().Add(-time.Hour)
+	for _, rel := range []string{"src/a.go", "src/b.go"} {
+		p := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.Chtimes(p, viejos, viejos); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := Load(root, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	antes, err := os.ReadFile(cachePath(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	r, err := Load(root, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !r.CachePresent || !r.CacheFresh {
+		t.Fatalf("estados: present=%v fresh=%v", r.CachePresent, r.CacheFresh)
+	}
+	despues, err := os.ReadFile(cachePath(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(antes, despues) {
+		t.Fatal("la cache se reescribió sin cambios")
+	}
+}
+
+func TestCacheReescribeTrasCambio(t *testing.T) {
+	root := copiarProyectoCache(t)
+	if _, err := Load(root, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	antes, err := os.ReadFile(cachePath(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	nuevo := "package main\n\n//dicc:key DOM.SUB.CORE.X\n//dicc:desc Descripcion nueva suficientemente larga\nfunc X() {}\n"
+	if err := os.WriteFile(filepath.Join(root, "src", "a.go"), []byte(nuevo), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r, err := Load(root, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.CacheFresh {
+		t.Fatal("fresh tras cambiar el contenido")
+	}
+	despues, err := os.ReadFile(cachePath(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Equal(antes, despues) {
+		t.Fatal("la cache no se reescribió tras el cambio")
 	}
 }
 
@@ -553,8 +617,8 @@ func TestCacheSavedAtMinIntReparsea(t *testing.T) {
 	raw["saved_at"] = float64(-1 << 63)
 	files := raw["files"].(map[string]any)
 	modelo := files["src/a.go"].(map[string]any)
-	modelo["Desc"] = "SENTINEL VIEJO"
-	modelo["Hash"] = "hash incorrecto"
+	modelo["desc"] = "SENTINEL VIEJO"
+	modelo["hash"] = "hash incorrecto"
 	data, err = json.Marshal(raw)
 	if err != nil {
 		t.Fatal(err)

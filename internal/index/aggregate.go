@@ -79,6 +79,7 @@ func Aggregate(files map[string]*FileModel) (*ProjectModel, []Diagnostic) {
 
 	// Grafo de dependencias entre keys existentes (D009 + insumo de D106).
 	adj := map[string][]string{}
+	aristas := 0
 	for _, id := range ids {
 		k := winners[id]
 		seen := map[string]bool{}
@@ -101,6 +102,7 @@ func Aggregate(files map[string]*FileModel) (*ProjectModel, []Diagnostic) {
 		}
 		sort.Strings(deps)
 		adj[id] = deps
+		aristas += len(deps)
 	}
 
 	// D017 y aplanado de vars/assets.
@@ -182,19 +184,21 @@ func Aggregate(files map[string]*FileModel) (*ProjectModel, []Diagnostic) {
 	})
 
 	// D106: un ciclo por componente fuertemente conexa no trivial.
-	for _, comp := range nontrivialComponents(ids, adj) {
-		cycle := findCycle(comp, adj)
-		if len(cycle) == 0 {
-			continue
+	if aristas > 0 {
+		for _, comp := range nontrivialComponents(ids, adj) {
+			cycle := findCycle(comp, adj)
+			if len(cycle) == 0 {
+				continue
+			}
+			k := winners[cycle[0]]
+			d106 = append(d106, Diagnostic{
+				Code:     "D106",
+				Severity: Warning,
+				File:     k.Origin.File,
+				Line:     k.Origin.Line,
+				Message:  "ciclo de dependencias: " + strings.Join(append(cycle, cycle[0]), " → "),
+			})
 		}
-		k := winners[cycle[0]]
-		d106 = append(d106, Diagnostic{
-			Code:     "D106",
-			Severity: Warning,
-			File:     k.Origin.File,
-			Line:     k.Origin.Line,
-			Message:  "ciclo de dependencias: " + strings.Join(append(cycle, cycle[0]), " → "),
-		})
 	}
 
 	p.Vars = vars

@@ -77,11 +77,13 @@ curl -fsSL https://github.com/aj130142/Dicc_yourProyect/releases/latest/download
   -o dicc && chmod +x dicc && sudo mv dicc /usr/local/bin/
 ```
 
-### Desde el código
+### Con `go install`
 
 ```bash
-go install ./cmd/dicc
+go install github.com/aj130142/Dicc_yourProyect/cmd/dicc@latest
 ```
+
+Para desarrollo local, `go install ./cmd/dicc` desde la raíz del repo.
 
 Requisitos: Go 1.22 o superior. Solo dependencia externa: parser TOML.
 
@@ -213,12 +215,17 @@ dicc init   [--root <dir>]
 dicc check  [--no-cache] [--root <dir>]
 dicc index  [--no-cache] [--root <dir>]
 dicc ls     [--json|--toon|--plain] [--root <dir>]
-dicc find   <texto> [--json|--toon|--plain] [--root <dir>]
+dicc find   <texto> [--limit N] [--json|--toon|--plain] [--root <dir>]
 dicc get    <key>   [--json|--plain] [--root <dir>]
 dicc path   <key>   [--root <dir>]
 dicc keys   [--tree] [--json] [--root <dir>]
 dicc status [--json] [--root <dir>]
+dicc help
+dicc version
 ```
+
+- `help`/`-h`/`--help` imprime la ayuda (exit `0`); `version`/`--version` imprime la
+  versión (exit `0`).
 
 - `--root` default `.`; acepta `--root <dir>` y `--root=<dir>`; flags antes o después de
   posicionales; el comando va primero.
@@ -228,6 +235,10 @@ dicc status [--json] [--root <dir>]
   `keys` usa `--json`/`--tree`; `status` usa `--json`; `path` no tiene formatos.
 
 ### `ls` / `find`
+
+`find` acepta `--limit N` (entero positivo): muestra los primeros N resultados del orden
+habitual y, si trunca, avisa en stderr `mostrando N de M coincidencias`. Sin `--limit` la
+salida no cambia.
 
 Plain:
 - `ls`: `<ID>\t<file>:<line>\t"<desc>"\t<estado>`

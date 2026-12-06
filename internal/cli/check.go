@@ -5,7 +5,7 @@ import (
 	"io"
 	"strings"
 
-	"dicc/internal/index"
+	"github.com/aj130142/Dicc_yourProyect/internal/index"
 )
 
 func runCheck(root string, noCache bool, stdout, stderr io.Writer) int {

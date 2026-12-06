@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	cacheParserVersion = 1
+	cacheParserVersion = 2
 	cacheDir           = ".dicc-cache"
 	cacheFile          = "model.json"
 )
@@ -25,6 +25,7 @@ type Cache struct {
 	present   bool
 	versionOK bool
 	pruned    bool
+	dirty     bool
 }
 
 // LoadCache lee .dicc-cache/model.json. Un cache ilegible o inválido produce D110.
@@ -36,10 +37,12 @@ func LoadCache(root string) (*Cache, []Diagnostic) {
 		if os.IsNotExist(err) {
 			return c, nil
 		}
+		c.dirty = true
 		return c, []Diagnostic{diagD110(err)}
 	}
 	if err := json.Unmarshal(data, c); err != nil {
 		c.Files = map[string]*FileModel{}
+		c.dirty = true
 		return c, []Diagnostic{diagD110(err)}
 	}
 	if c.Files == nil {
@@ -48,6 +51,7 @@ func LoadCache(root string) (*Cache, []Diagnostic) {
 	if c.ParserVersion != cacheParserVersion {
 		c.Files = map[string]*FileModel{}
 		c.present = true
+		c.dirty = true
 		return c, nil
 	}
 	c.present = true
@@ -82,6 +86,9 @@ func (c *Cache) Lookup(rel string, fi os.FileInfo, read func() ([]byte, error)) 
 	if hex.EncodeToString(sum[:]) != fm.Hash {
 		return nil, false
 	}
+	// Persistir saved_at/mtime tras hashear: si no, la ventana anti-carrera
+	// obligaría a hashear en cada corrida.
+	c.dirty = true
 	fm.MTime = mtime
 	fm.Size = size
 	return fm, true
@@ -96,6 +103,7 @@ func (c *Cache) Put(rel string, fm *FileModel) {
 		c.Files = map[string]*FileModel{}
 	}
 	c.Files[rel] = fm
+	c.dirty = true
 }
 
 // Prune descarta los modelos que ya no corresponden al escaneo actual.
@@ -111,6 +119,7 @@ func (c *Cache) Prune(present []string) {
 		if !keep[rel] {
 			delete(c.Files, rel)
 			c.pruned = true
+			c.dirty = true
 		}
 	}
 }
@@ -159,6 +168,7 @@ func (c *Cache) Save(root string) error {
 		os.Remove(tmpName)
 		return err
 	}
+	c.dirty = false
 	return nil
 }
 

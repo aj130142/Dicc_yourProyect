@@ -1,4 +1,4 @@
-module dicc
+module github.com/aj130142/Dicc_yourProyect
 
 go 1.22
 

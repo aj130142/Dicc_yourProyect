@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"dicc/internal/index"
+	"github.com/aj130142/Dicc_yourProyect/internal/index"
 )
 
 func TestFormatDiagnosticEscapaControlesEnLinea(t *testing.T) {

@@ -604,3 +604,80 @@ func TestSalidaStreams(t *testing.T) {
 		t.Fatalf("root inválido: code=%d out=%q err=%q", code, out, errOut)
 	}
 }
+
+func TestHelpYVersion(t *testing.T) {
+	for _, arg := range []string{"help", "-h", "--help"} {
+		code, out, errOut := cliRun(t, arg)
+		if code != 0 || !strings.Contains(out, "Usage: dicc") || errOut != "" {
+			t.Errorf("%s: code=%d out=%q err=%q", arg, code, out, errOut)
+		}
+	}
+	for _, arg := range []string{"version", "--version"} {
+		code, out, errOut := cliRun(t, arg)
+		campos := strings.Fields(out)
+		if code != 0 || len(campos) != 2 || campos[0] != "dicc" || campos[1] == "" || errOut != "" {
+			t.Errorf("%s: code=%d out=%q err=%q", arg, code, out, errOut)
+		}
+	}
+	code, out, errOut := cliRun(t, "version", "extra")
+	if code != 2 || out != "" || !strings.Contains(errOut, "argumento inesperado") {
+		t.Errorf("version extra: code=%d out=%q err=%q", code, out, errOut)
+	}
+	for _, args := range [][]string{{"help", "extra"}, {"check", "--version"}} {
+		code, _, _ := cliRun(t, args...)
+		if code != 2 {
+			t.Errorf("%v: code=%d, quería 2", args, code)
+		}
+	}
+}
+
+func TestFindLimit(t *testing.T) {
+	root := t.TempDir()
+	var src strings.Builder
+	src.WriteString("package main\n\n")
+	for i := 0; i < 4; i++ {
+		fmt.Fprintf(&src, "//dicc:key DOM.SUB.CORE.K%d\n//dicc:desc alfa %d\nfunc K%d() {}\n\n", i, i, i)
+	}
+	cliWrite(t, root, "src/main.go", src.String())
+
+	code, completo, errOut := cliRun(t, "find", "alfa", "--root", root)
+	if code != 0 || errOut != "" || strings.Count(completo, "\n") != 4 {
+		t.Fatalf("find sin límite: code=%d out=%q err=%q", code, completo, errOut)
+	}
+
+	code, out, errOut := cliRun(t, "find", "alfa", "--limit", "2", "--root", root)
+	lineas := strings.SplitAfter(completo, "\n")
+	if code != 0 || out != lineas[0]+lineas[1] || errOut != "mostrando 2 de 4 coincidencias\n" {
+		t.Fatalf("limit 2: code=%d out=%q err=%q", code, out, errOut)
+	}
+
+	for _, n := range []string{"4", "9"} {
+		code, out, errOut := cliRun(t, "find", "alfa", "--limit", n, "--root", root)
+		if code != 0 || out != completo || errOut != "" {
+			t.Errorf("limit %s: code=%d out=%q err=%q", n, code, out, errOut)
+		}
+	}
+
+	for _, formato := range []string{"--json", "--toon", "--plain"} {
+		code, out, errOut := cliRun(t, "find", "alfa", "--limit", "1", formato, "--root", root)
+		if code != 0 || errOut != "mostrando 1 de 4 coincidencias\n" ||
+			!strings.Contains(out, "DOM.SUB.CORE.K0") || strings.Contains(out, "DOM.SUB.CORE.K1") {
+			t.Errorf("%s: code=%d out=%q err=%q", formato, code, out, errOut)
+		}
+	}
+
+	invalidos := [][]string{
+		{"find", "alfa", "--limit", "0", "--root", root},
+		{"find", "alfa", "--limit", "-1", "--root", root},
+		{"find", "alfa", "--limit", "x", "--root", root},
+		{"find", "alfa", "--limit"},
+		{"ls", "--limit", "2", "--root", root},
+		{"get", "DOM.SUB.CORE.K0", "--limit", "2", "--root", root},
+	}
+	for _, args := range invalidos {
+		code, _, _ := cliRun(t, args...)
+		if code != 2 {
+			t.Errorf("%v: code=%d, quería 2", args, code)
+		}
+	}
+}

@@ -3,12 +3,19 @@ package index
 import (
 	"os"
 	"path/filepath"
+	"runtime"
+	"sync"
+	"sync/atomic"
 )
 
 // Options controla el comportamiento del pipeline.
 type Options struct {
 	NoCache bool
 }
+
+// minParallelFiles evita goroutines en proyectos chicos, donde el overhead
+// supera la ganancia.
+const minParallelFiles = 256
 
 // LoadResult es el resultado de Load (etapas 1–4).
 type LoadResult struct {
@@ -45,9 +52,20 @@ func Load(root string, opts Options) (*LoadResult, error) {
 		cacheFresh = cache.present && cache.versionOK
 	}
 
-	models := map[string]*FileModel{}
-	diags := append([]Diagnostic{}, cacheDiags...)
-	for _, rel := range paths {
+	type parseWork struct {
+		idx int
+		rel string
+		abs string
+		fi  os.FileInfo
+		src []byte
+	}
+
+	results := make([]*FileModel, len(paths))
+	errs := make([]error, len(paths))
+	var pendientes []parseWork
+
+	// Fase serial: stat y cache. Los archivos frescos quedan resueltos acá.
+	for i, rel := range paths {
 		abs := filepath.Join(root, filepath.FromSlash(rel))
 		fi, err := os.Stat(abs)
 		if err != nil {
@@ -56,23 +74,77 @@ func Load(root string, opts Options) (*LoadResult, error) {
 
 		var fm *FileModel
 		fresh := false
+		var src []byte
 		if cache != nil {
 			fm, fresh = cache.Lookup(rel, fi, func() ([]byte, error) {
-				return os.ReadFile(abs)
+				b, readErr := os.ReadFile(abs)
+				if readErr == nil {
+					src = b
+				}
+				return b, readErr
 			})
 		}
-		if !fresh {
-			fm, err = ParseFile(abs, rel)
-			if err != nil {
-				return nil, err
-			}
-			if cache != nil {
-				cache.Put(rel, fm)
-			}
-			cacheFresh = false
+		if fresh {
+			results[i] = fm
+			continue
 		}
+		pendientes = append(pendientes, parseWork{idx: i, rel: rel, abs: abs, fi: fi, src: src})
+	}
+
+	// Fase de parseo: serial para proyectos chicos, worker pool para grandes.
+	if len(pendientes) > 0 {
+		if len(pendientes) < minParallelFiles {
+			for i := range pendientes {
+				p := &pendientes[i]
+				results[p.idx], errs[p.idx] = parseFile(p.abs, p.rel, p.fi, p.src)
+				p.src = nil
+			}
+		} else {
+			workers := runtime.GOMAXPROCS(0)
+			if workers > 8 {
+				workers = 8
+			}
+			if workers > len(pendientes) {
+				workers = len(pendientes)
+			}
+			var next atomic.Int64
+			var wg sync.WaitGroup
+			wg.Add(workers)
+			for w := 0; w < workers; w++ {
+				go func() {
+					defer wg.Done()
+					for {
+						i := int(next.Add(1)) - 1
+						if i >= len(pendientes) {
+							return
+						}
+						p := &pendientes[i]
+						fm, err := parseFile(p.abs, p.rel, p.fi, p.src)
+						p.src = nil
+						results[p.idx] = fm
+						errs[p.idx] = err
+					}
+				}()
+			}
+			wg.Wait()
+		}
+		cacheFresh = false
+	}
+
+	models := map[string]*FileModel{}
+	diags := append([]Diagnostic{}, cacheDiags...)
+	for i, rel := range paths {
+		if errs[i] != nil {
+			return nil, errs[i]
+		}
+		fm := results[i]
 		models[rel] = fm
 		diags = append(diags, fm.Diagnostics...)
+	}
+	if cache != nil {
+		for _, p := range pendientes {
+			cache.Put(p.rel, results[p.idx])
+		}
 	}
 
 	if cache != nil {
@@ -80,7 +152,7 @@ func Load(root string, opts Options) (*LoadResult, error) {
 		if cache.pruned {
 			cacheFresh = false
 		}
-		if len(paths) > 0 || cache.present || len(cacheDiags) > 0 {
+		if cache.dirty || len(cacheDiags) > 0 {
 			_ = cache.Save(root)
 		}
 	}
